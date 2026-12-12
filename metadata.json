@@ -1,0 +1,6 @@
+{
+  "name": "Fixit28",
+  "description": "Layanan jasa pertukangan terdekat radius 10 km dan paket material siap antar berbasis TB Blotongan, Salatiga.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

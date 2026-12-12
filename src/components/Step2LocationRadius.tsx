@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { SERVICE_CATEGORIES } from '../data/catalogData';
 import {
   Coordinates,
   StorePartner,
@@ -10,6 +11,7 @@ import {
   isWithinRadius,
   SIMULATION_LOCATIONS,
 } from '../utils/distance';
+import { RadarRadiusView } from './RadarRadiusView';
 
 export interface Step2LocationRadiusProps {
   store: StorePartner;
@@ -73,6 +75,13 @@ export const Step2LocationRadius: React.FC<Step2LocationRadiusProps> = ({
         selectedServiceId
       )
     : [];
+
+  const activeLocationLabel =
+    SIMULATION_LOCATIONS.find((loc) => loc.id === selectedSimId)?.name ??
+    'Titik GPS Pelanggan';
+  const selectedService = SERVICE_CATEGORIES.find(
+    (item) => item.id === selectedServiceId
+  );
 
   const handleUseGps = () => {
     if (!('geolocation' in navigator)) {
@@ -305,6 +314,18 @@ export const Step2LocationRadius: React.FC<Step2LocationRadiusProps> = ({
           </div>
         </div>
       )}
+
+      {/* Visualisasi Radar Jangkauan 10 km */}
+      <RadarRadiusView
+        customerCoords={customerCoords}
+        customerLabel={activeLocationLabel}
+        store={store}
+        tukangList={availableTukang}
+        selectedTukangId={selectedTukangId}
+        maxRadiusKm={store.radiusKm}
+        baseServicePrice={selectedService?.basePrice}
+        onSelectTukang={onSelectTukang}
+      />
 
       {/* Daftar Mitra Tukang Tersedia */}
       {withinCoverage && (

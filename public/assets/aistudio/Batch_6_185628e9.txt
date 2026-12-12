@@ -1,0 +1,504 @@
+### `src/components/RadarRadiusView.tsx`
+
+```tsx
+import React, { useMemo } from 'react';
+import { MAX_RADIUS_KM } from '../config/fixitConfig';
+import {
+  Coordinates,
+  StorePartner,
+  TukangPartner,
+} from '../types/fixitTypes';
+import {
+  calculateDistanceKm,
+  isWithinRadius,
+  TukangWithDistance,
+} from '../utils/distance';
+import { formatIDR } from '../utils/whatsappFormatter';
+
+export interface RadarRadiusViewProps {
+  customerCoords: Coordinates;
+  customerLabel?: string;
+  store: StorePartner;
+  tukangList: Array<TukangPartner | TukangWithDistance>;
+  selectedTukangId?: string;
+  maxRadiusKm?: number;
+  baseServicePrice?: number;
+  onSelectTukang?: (tukangId: string) => void;
+}
+
+interface RadarPlotPoint {
+  id: string;
+  xPercent: number;
+  yPercent: number;
+  distanceKm: number;
+  isWithin: boolean;
+}
+
+const MAX_PLOT_RADIUS_PERCENT = 42;
+const VIEWPORT_SCALE_RATIO = 1.25; // Memberi ruang ekstra agar titik >10 km tetap terlihat di tepi luar ring
+
+const projectRelativePoint = (
+  origin: Coordinates,
+  target: Coordinates,
+  maxRadiusKm: number
+): RadarPlotPoint & { id: string } => {
+  const distanceKm = calculateDistanceKm(origin, target);
+  const isWithin = isWithinRadius(distanceKm, maxRadiusKm);
+
+  const dLat = target.lat - origin.lat;
+  const dLng =
+    (target.lng - origin.lng) * Math.cos((origin.lat * Math.PI) / 180);
+
+  const angleRad = Math.atan2(-dLat, dLng);
+  const normalizedRadius = Math.min(
+    distanceKm / (maxRadiusKm * VIEWPORT_SCALE_RATIO),
+    0.94
+  );
+  const visualRadius = normalizedRadius * MAX_PLOT_RADIUS_PERCENT;
+
+  const xPercent = 50 + Math.cos(angleRad) * visualRadius;
+  const yPercent = 50 + Math.sin(angleRad) * visualRadius;
+
+  return {
+    id: '',
+    xPercent,
+    yPercent,
+    distanceKm,
+    isWithin,
+  };
+};
+
+export const RadarRadiusView: React.FC<RadarRadiusViewProps> = ({
+  customerCoords,
+  customerLabel = 'Titik Lokasi Anda',
+  store,
+  tukangList,
+  selectedTukangId,
+  maxRadiusKm = store.radiusKm || MAX_RADIUS_KM,
+  baseServicePrice,
+  onSelectTukang,
+}) => {
+  const storePlot = useMemo(() => {
+    const projected = projectRelativePoint(
+      customerCoords,
+      { lat: store.lat, lng: store.lng },
+      maxRadiusKm
+    );
+    return {
+      ...projected,
+      id: store.id,
+    };
+  }, [customerCoords, store.id, store.lat, store.lng, maxRadiusKm]);
+
+  const tukangPlots = useMemo(() => {
+    return tukangList.map((tukang, idx) => {
+      const projected = projectRelativePoint(
+        customerCoords,
+        { lat: tukang.lat, lng: tukang.lng },
+        maxRadiusKm
+      );
+      const distanceKm =
+        'distanceToCustomerKm' in tukang
+          ? tukang.distanceToCustomerKm
+          : projected.distanceKm;
+
+      return {
+        ...tukang,
+        xPercent: projected.xPercent,
+        yPercent: projected.yPercent,
+        distanceKm,
+        isWithin: isWithinRadius(distanceKm, maxRadiusKm),
+        isNearest: idx === 0,
+      };
+    });
+  }, [customerCoords, tukangList, maxRadiusKm]);
+
+  return (
+    <section
+      aria-label={`Radar Jangkauan ${maxRadiusKm} km`}
+      className="overflow-hidden rounded-2xl border border-white/10 bg-[#131C31] shadow-xl shadow-black/30"
+    >
+      {/* Inline Keyframes Ringan Berbasis GPU (transform & opacity) */}
+      <style>{`
+        @keyframes fixit28RadarExpand {
+          0% {
+            transform: scale(0.08);
+            opacity: 0.78;
+          }
+          70% {
+            opacity: 0.24;
+          }
+          100% {
+            transform: scale(1);
+            opacity: 0;
+          }
+        }
+        @keyframes fixit28RadarSweep {
+          0% {
+            transform: rotate(0deg);
+          }
+          100% {
+            transform: rotate(360deg);
+          }
+        }
+      `}</style>
+
+      {/* Header Radar */}
+      <div className="flex flex-col justify-between gap-2 border-b border-white/10 bg-[#0B1120]/80 px-4 py-3.5 sm:flex-row sm:items-center sm:px-5">
+        <div>
+          <div className="flex items-center gap-2">
+            <span className="relative flex h-2.5 w-2.5">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75" />
+              <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-amber-500" />
+            </span>
+            <h3 className="text-sm font-extrabold tracking-tight text-slate-100">
+              Radar Jangkauan Layanan & Tukang ({maxRadiusKm} km)
+            </h3>
+          </div>
+          <p className="mt-0.5 text-xs text-slate-400">
+            Pusat: <span className="text-slate-200">{customerLabel}</span> •
+            Hub: <span className="text-amber-300">{store.name}</span>
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
+          <span
+            className={`rounded-full border px-2.5 py-1 ${
+              storePlot.isWithin
+                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                : 'border-red-500/30 bg-red-500/10 text-red-300'
+            }`}
+          >
+            Jarak Toko: {storePlot.distanceKm.toFixed(1)} km
+          </span>
+          {typeof baseServicePrice === 'number' && baseServicePrice > 0 && (
+            <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-amber-300">
+              Mulai {formatIDR(baseServicePrice)}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Grid Responsif: Kanvas Radar + Daftar Mitra */}
+      <div className="grid grid-cols-1 gap-4 p-4 sm:p-5 lg:grid-cols-12 lg:items-center">
+        {/* Visual Kanvas Radar SVG / CSS */}
+        <div className="lg:col-span-7">
+          <div className="relative mx-auto aspect-square w-full max-w-[360px] overflow-hidden rounded-2xl border border-white/10 bg-[#0B1120] shadow-inner">
+            {/* Lapisan Grid SVG Statis */}
+            <svg
+              viewBox="0 0 200 200"
+              className="h-full w-full select-none"
+              role="img"
+              aria-label={`Peta radar radius ${maxRadiusKm} kilometer`}
+            >
+              <defs>
+                <radialGradient id="fixit28RadarGlow" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stopColor="#F59E0B" stopOpacity="0.16" />
+                  <stop offset="70%" stopColor="#F59E0B" stopOpacity="0.05" />
+                  <stop offset="100%" stopColor="#0B1120" stopOpacity="0" />
+                </radialGradient>
+              </defs>
+
+              {/* Latar pendaran radar */}
+              <circle cx="100" cy="100" r="84" fill="url(#fixit28RadarGlow)" />
+
+              {/* Garis sumbu silang */}
+              <line
+                x1="100"
+                y1="10"
+                x2="100"
+                y2="190"
+                stroke="rgba(148, 163, 184, 0.14)"
+                strokeWidth="0.6"
+                strokeDasharray="2 3"
+              />
+              <line
+                x1="10"
+                y1="100"
+                x2="190"
+                y2="100"
+                stroke="rgba(148, 163, 184, 0.14)"
+                strokeWidth="0.6"
+                strokeDasharray="2 3"
+              />
+
+              {/* Lingkaran interval 3.3 km & 6.6 km */}
+              <circle
+                cx="100"
+                cy="100"
+                r="28"
+                fill="none"
+                stroke="rgba(148, 163, 184, 0.18)"
+                strokeWidth="0.6"
+              />
+              <circle
+                cx="100"
+                cy="100"
+                r="56"
+                fill="none"
+                stroke="rgba(148, 163, 184, 0.22)"
+                strokeWidth="0.6"
+              />
+
+              {/* Lingkaran batas maksimal 10 km (84 unit dari 200 = 42% radius) */}
+              <circle
+                cx="100"
+                cy="100"
+                r="84"
+                fill="none"
+                stroke={storePlot.isWithin ? '#F59E0B' : '#EF4444'}
+                strokeOpacity="0.65"
+                strokeWidth="1.2"
+                strokeDasharray="4 3"
+              />
+
+              {/* Label jarak pada lingkaran */}
+              <text
+                x="100"
+                y="70"
+                textAnchor="middle"
+                fill="#94A3B8"
+                fontSize="5"
+                fontFamily="monospace"
+              >
+                {Math.round((maxRadiusKm / 3) * 10) / 10} km
+              </text>
+              <text
+                x="100"
+                y="42"
+                textAnchor="middle"
+                fill="#94A3B8"
+                fontSize="5"
+                fontFamily="monospace"
+              >
+                {Math.round(((maxRadiusKm * 2) / 3) * 10) / 10} km
+              </text>
+              <text
+                x="100"
+                y="14"
+                textAnchor="middle"
+                fill={storePlot.isWithin ? '#FBBF24' : '#F87171'}
+                fontSize="5.5"
+                fontWeight="bold"
+                fontFamily="monospace"
+              >
+                Batas {maxRadiusKm} km
+              </text>
+            </svg>
+
+            {/* Gelombang Pulse Mengembang Halus (2 layer CSS transform) */}
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+              <div
+                style={{
+                  width: '84%',
+                  height: '84%',
+                  animation:
+                    'fixit28RadarExpand 3.6s cubic-bezier(0.16, 1, 0.3, 1) infinite',
+                }}
+                className="rounded-full border border-amber-400/50 bg-amber-500/10"
+              />
+            </div>
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+              <div
+                style={{
+                  width: '84%',
+                  height: '84%',
+                  animation:
+                    'fixit28RadarExpand 3.6s cubic-bezier(0.16, 1, 0.3, 1) 1.8s infinite',
+                }}
+                className="rounded-full border border-amber-400/40 bg-amber-500/5"
+              />
+            </div>
+
+            {/* Sapuan Radar Halus */}
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+              <div
+                style={{
+                  width: '84%',
+                  height: '84%',
+                  background:
+                    'conic-gradient(from 0deg, rgba(245, 158, 11, 0.22) 0deg, rgba(245, 158, 11, 0) 55deg, transparent 360deg)',
+                  animation: 'fixit28RadarSweep 7s linear infinite',
+                }}
+                className="rounded-full"
+              />
+            </div>
+
+            {/* Penanda Titik Pusat Pelanggan */}
+            <div
+              style={{ left: '50%', top: '50%' }}
+              className="pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-1/2"
+            >
+              <div className="flex flex-col items-center">
+                <span className="h-3.5 w-3.5 rounded-full border-2 border-slate-950 bg-amber-400 shadow-md shadow-amber-500/50" />
+                <span className="mt-1 whitespace-nowrap rounded bg-slate-950/90 px-1.5 py-0.5 text-[10px] font-bold text-amber-300 ring-1 ring-amber-500/30">
+                  Anda
+                </span>
+              </div>
+            </div>
+
+            {/* Penanda Hub Toko (TB Blotongan) */}
+            <div
+              style={{
+                left: `${storePlot.xPercent}%`,
+                top: `${storePlot.yPercent}%`,
+              }}
+              className="pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-1/2 transition-all duration-500"
+            >
+              <div className="flex flex-col items-center">
+                <span
+                  className={`flex h-6 w-6 items-center justify-center rounded-lg border text-[11px] font-black shadow-md ${
+                    storePlot.isWithin
+                      ? 'border-amber-300 bg-amber-500 text-slate-950 shadow-amber-500/30'
+                      : 'border-red-300 bg-red-500 text-white shadow-red-500/30'
+                  }`}
+                >
+                  TB
+                </span>
+                <span className="mt-0.5 whitespace-nowrap rounded bg-[#0B1120]/95 px-1.5 py-0.5 text-[9px] font-bold text-slate-100 ring-1 ring-white/15">
+                  {store.name.split(',')[0]} ({storePlot.distanceKm.toFixed(1)}{' '}
+                  km)
+                </span>
+              </div>
+            </div>
+
+            {/* Penanda Mitra Tukang di Dalam Area Radar */}
+            {tukangPlots.map((tukang) => {
+              const isSelected = selectedTukangId === tukang.id;
+              return (
+                <button
+                  key={tukang.id}
+                  type="button"
+                  onClick={() => onSelectTukang?.(tukang.id)}
+                  style={{
+                    left: `${tukang.xPercent}%`,
+                    top: `${tukang.yPercent}%`,
+                  }}
+                  title={`${tukang.name} • ${tukang.distanceKm.toFixed(1)} km`}
+                  className="group absolute z-10 -translate-x-1/2 -translate-y-1/2 transition-all duration-500 focus:outline-none"
+                >
+                  <span
+                    className={`flex h-4 w-4 items-center justify-center rounded-full border transition-transform group-hover:scale-125 ${
+                      isSelected
+                        ? 'scale-125 border-white bg-amber-400 ring-4 ring-amber-400/30'
+                        : tukang.isOnline
+                        ? 'border-slate-950 bg-emerald-400'
+                        : 'border-slate-950 bg-slate-500'
+                    }`}
+                  />
+                  <span
+                    className={`pointer-events-none absolute left-1/2 top-full mt-1 -translate-x-1/2 whitespace-nowrap rounded px-1.5 py-0.5 text-[9px] font-bold transition ${
+                      isSelected
+                        ? 'bg-amber-500 text-slate-950'
+                        : 'bg-slate-950/90 text-slate-200 ring-1 ring-white/10'
+                    }`}
+                  >
+                    {tukang.name.split(' ').slice(0, 2).join(' ')} •{' '}
+                    {tukang.distanceKm.toFixed(1)} km
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Legenda Radar */}
+          <div className="mt-3 flex flex-wrap items-center justify-center gap-4 text-[11px] text-slate-400">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />
+              Lokasi Pelanggan
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="inline-flex h-3.5 w-3.5 items-center justify-center rounded bg-amber-500 text-[8px] font-black text-slate-950">
+                TB
+              </span>
+              Hub Material
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
+              Tukang Online
+            </span>
+          </div>
+        </div>
+
+        {/* Panel Daftar Tukang Terdeteksi di Radar */}
+        <div className="space-y-2.5 lg:col-span-5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
+              Unit Terdeteksi ({tukangPlots.length})
+            </span>
+            <span className="text-[11px] text-slate-400">
+              Urut Jarak Terdekat
+            </span>
+          </div>
+
+          {tukangPlots.length === 0 ? (
+            <div className="rounded-xl border border-white/10 bg-[#0B1120] p-4 text-xs text-slate-400">
+              Tidak ada mitra tukang online yang terdeteksi dalam radius{' '}
+              <span className="font-bold text-slate-200">
+                {maxRadiusKm} km
+              </span>{' '}
+              untuk kategori ini.
+            </div>
+          ) : (
+            <div className="max-h-[300px] space-y-2 overflow-y-auto pr-1">
+              {tukangPlots.map((tukang) => {
+                const isSelected = selectedTukangId === tukang.id;
+                return (
+                  <button
+                    key={tukang.id}
+                    type="button"
+                    onClick={() => onSelectTukang?.(tukang.id)}
+                    className={`flex w-full items-center justify-between rounded-xl border p-3 text-left transition ${
+                      isSelected
+                        ? 'border-amber-500 bg-amber-500/10 ring-1 ring-amber-500/40'
+                        : 'border-white/10 bg-[#0B1120]/90 hover:border-white/20 hover:bg-[#1E293B]/70'
+                    }`}
+                  >
+                    <div className="min-w-0 pr-2">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`h-2 w-2 shrink-0 rounded-full ${
+                            tukang.isOnline ? 'bg-emerald-400' : 'bg-slate-500'
+                          }`}
+                        />
+                        <p className="truncate text-xs font-bold text-slate-100">
+                          {tukang.name}
+                        </p>
+                      </div>
+                      <p className="mt-1 text-[11px] text-slate-400">
+                        <span className="text-amber-400">★</span>{' '}
+                        {tukang.rating.toFixed(1)} • {tukang.completedJobs} job
+                        •{' '}
+                        <span
+                          className={
+                            tukang.isOnline
+                              ? 'font-semibold text-emerald-400'
+                              : 'text-slate-500'
+                          }
+                        >
+                          {tukang.isOnline ? 'Online' : 'Offline'}
+                        </span>
+                      </p>
+                    </div>
+
+                    <div className="shrink-0 text-right">
+                      <span className="inline-block rounded-md border border-amber-500/30 bg-[#131C31] px-2 py-0.5 font-mono text-xs font-extrabold text-amber-400">
+                        {tukang.distanceKm.toFixed(1)} km
+                      </span>
+                      {tukang.isNearest && (
+                        <p className="mt-0.5 text-[10px] font-bold text-emerald-400">
+                          Terdekat
+                        </p>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+};
+```

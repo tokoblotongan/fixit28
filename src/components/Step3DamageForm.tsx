@@ -1,3 +1,12 @@
+import {
+  ArrowLeft,
+  ArrowRight,
+  Calendar,
+  Camera,
+  Check,
+  Trash2,
+  Zap,
+} from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { URGENT_FEE } from '../config/fixitConfig';
 import { OrderScheduleType } from '../types/fixitTypes';
@@ -62,61 +71,58 @@ export const Step3DamageForm: React.FC<Step3DamageFormProps> = ({
     (scheduledDate.trim().length > 0 && scheduledTimeSlot.trim().length > 0);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div>
-        <span className="inline-block rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-300">
-          Langkah 3 dari 4
-        </span>
-        <h2 className="mt-2.5 text-xl font-bold tracking-tight text-slate-100">
-          Foto Kerusakan & Jadwal Kunjungan
-        </h2>
-        <p className="mt-1 text-sm text-slate-400">
-          Unggah foto kondisi kerusakan agar tukang dan admin TB Blotongan dapat
-          menyiapkan peralatan yang tepat.
+        <h2 className="title">Ceritakan kerusakannya</h2>
+        <p className="mt-1 text-sm text-muted">
+          Tambahkan foto dan catatan supaya tukang bawa alat yang pas.
         </p>
       </div>
 
-      {/* Upload Foto Kerusakan */}
-      <div className="space-y-3 rounded-xl border border-white/10 bg-[#1E293B]/60 p-4">
+      {/* Area Unggah Foto Besar */}
+      <div className="card space-y-3 p-4">
         <label
           htmlFor="damage-photo-input"
-          className="block text-sm font-bold text-slate-100"
+          className="block text-sm font-bold text-ink"
         >
-          Foto Kondisi Kerusakan (Opsional namun Disarankan)
+          Foto kerusakan (opsional)
         </label>
 
         {!previewUrl ? (
           <label
             htmlFor="damage-photo-input"
-            className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-700 bg-[#0F172A]/80 px-4 py-8 text-center transition hover:border-amber-500/70 hover:bg-amber-500/5"
+            className="flex min-h-40 cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-brand/35 bg-brand-soft/60 px-4 py-7 text-center transition hover:border-brand hover:bg-brand-soft"
           >
-            <span className="text-2xl">📷</span>
-            <span className="mt-2 text-sm font-bold text-slate-100">
-              Pilih atau Ambil Foto Kerusakan
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand text-white shadow-xs">
+              <Camera className="h-6 w-6" strokeWidth={2.2} />
+            </div>
+            <span className="mt-3 text-sm font-bold text-ink">
+              Ketuk untuk ambil atau pilih foto
             </span>
-            <span className="mt-1 text-xs text-slate-400">
-              Format JPG, PNG, atau WebP
+            <span className="mt-1 text-xs text-muted">
+              Bantu tukang melihat bagian yang rusak
             </span>
           </label>
         ) : (
           <div className="space-y-3">
-            <div className="relative overflow-hidden rounded-xl border border-white/10 bg-[#0B1120]">
+            <div className="relative overflow-hidden rounded-2xl border border-line bg-page">
               <img
                 src={previewUrl}
-                alt="Preview foto kerusakan"
-                className="max-h-64 w-full object-contain"
+                alt="Pratinjau foto kerusakan"
+                className="max-h-60 w-full object-contain"
               />
             </div>
-            <div className="flex items-center justify-between text-xs">
-              <span className="truncate font-medium text-slate-300">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="truncate font-semibold text-ink">
                 {photoFile?.name}
               </span>
               <button
                 type="button"
                 onClick={() => onChangePhotoFile(null)}
-                className="font-bold text-red-400 hover:underline"
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-red-50 px-2.5 py-1.5 font-bold text-danger transition hover:bg-red-100"
               >
-                Hapus Foto
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Hapus foto</span>
               </button>
             </div>
           </div>
@@ -135,85 +141,109 @@ export const Step3DamageForm: React.FC<Step3DamageFormProps> = ({
       </div>
 
       {/* Catatan Kerusakan */}
-      <div className="rounded-xl border border-white/10 bg-[#1E293B]/60 p-4">
+      <div className="card p-4">
         <label
           htmlFor="damage-notes"
-          className="block text-sm font-bold text-slate-100"
+          className="block text-sm font-bold text-ink"
         >
-          Catatan Detail Kerusakan
+          Catatan tambahan
         </label>
         <textarea
           id="damage-notes"
           rows={3}
-          placeholder="Contoh: Genteng bocor di bagian dapur dekat talang air, tinggi plafon sekitar 3,5 meter."
+          placeholder="Contoh: Genteng bocor di dapur dekat talang, tinggi atap sekitar 3,5 meter."
           value={notes}
           onChange={(e) => onChangeNotes(e.target.value)}
-          className="mt-2 w-full rounded-lg border border-white/10 bg-[#0F172A] px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:border-amber-500 focus:outline-none"
+          className="input mt-2 min-h-[88px]"
         />
       </div>
 
-      {/* Pilihan Jadwal */}
-      <div className="space-y-3">
-        <h3 className="text-sm font-bold text-slate-100">
-          Pilih Waktu Penanganan
-        </h3>
+      {/* Pilihan Waktu */}
+      <div className="space-y-2.5">
+        <h3 className="text-sm font-bold text-ink">Kapan tukang datang?</h3>
 
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           <button
             type="button"
             onClick={() => onChangeScheduleType('urgent')}
-            className={`rounded-xl border p-4 text-left transition ${
+            aria-pressed={scheduleType === 'urgent'}
+            className={`flex items-start justify-between gap-3 p-4 text-left transition ${
               scheduleType === 'urgent'
-                ? 'border-amber-500 bg-amber-500/10 ring-1 ring-amber-500/40'
-                : 'border-white/10 bg-[#1E293B]/60 hover:border-white/20 hover:bg-[#1E293B]'
+                ? 'card-selected'
+                : 'card hover:border-brand/50'
             }`}
           >
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-bold text-slate-100">
-                ⚡ Darurat (Berangkat Segera)
-              </span>
-              <span className="rounded-md bg-amber-500 px-2 py-0.5 text-xs font-extrabold text-slate-950">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <Zap className="h-4 w-4 shrink-0 text-accent" fill="currentColor" />
+                <span className="text-sm font-bold text-ink">
+                  Sekarang (darurat)
+                </span>
+              </div>
+              <p className="mt-1 text-xs font-bold text-brand">
                 +{formatIDR(URGENT_FEE)}
-              </span>
+              </p>
+              <p className="mt-1 text-xs text-muted">
+                Tukang terdekat langsung berangkat (sekitar 30–60 menit).
+              </p>
             </div>
-            <p className="mt-1.5 text-xs text-slate-400">
-              Prioritas penugasan tukang terdekat secepat mungkin (estimasi
-              tiba 30–60 menit).
-            </p>
+
+            <span
+              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border ${
+                scheduleType === 'urgent'
+                  ? 'border-brand bg-brand text-white'
+                  : 'border-line bg-page text-transparent'
+              }`}
+            >
+              <Check className="h-3.5 w-3.5" strokeWidth={2.8} />
+            </span>
           </button>
 
           <button
             type="button"
             onClick={() => onChangeScheduleType('scheduled')}
-            className={`rounded-xl border p-4 text-left transition ${
+            aria-pressed={scheduleType === 'scheduled'}
+            className={`flex items-start justify-between gap-3 p-4 text-left transition ${
               scheduleType === 'scheduled'
-                ? 'border-amber-500 bg-amber-500/10 ring-1 ring-amber-500/40'
-                : 'border-white/10 bg-[#1E293B]/60 hover:border-white/20 hover:bg-[#1E293B]'
+                ? 'card-selected'
+                : 'card hover:border-brand/50'
             }`}
           >
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-bold text-slate-100">
-                📅 Terjadwal (Pilih Hari & Jam)
-              </span>
-              <span className="rounded-md border border-white/10 bg-[#0F172A] px-2 py-0.5 text-xs font-bold text-slate-300">
-                Gratis Biaya Jadwal
-              </span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <Calendar className="h-4 w-4 shrink-0 text-brand" />
+                <span className="text-sm font-bold text-ink">
+                  Terjadwal (pilih jam)
+                </span>
+              </div>
+              <p className="mt-1 text-xs font-bold text-ok">
+                Gratis biaya jadwal
+              </p>
+              <p className="mt-1 text-xs text-muted">
+                Pilih tanggal dan sesi jam sesuai waktu luang Anda.
+              </p>
             </div>
-            <p className="mt-1.5 text-xs text-slate-400">
-              Tentukan tanggal dan sesi waktu kunjungan sesuai ketersediaan
-              Anda di rumah.
-            </p>
+
+            <span
+              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border ${
+                scheduleType === 'scheduled'
+                  ? 'border-brand bg-brand text-white'
+                  : 'border-line bg-page text-transparent'
+              }`}
+            >
+              <Check className="h-3.5 w-3.5" strokeWidth={2.8} />
+            </span>
           </button>
         </div>
 
         {scheduleType === 'scheduled' && (
-          <div className="grid grid-cols-1 gap-4 rounded-xl border border-white/10 bg-[#1E293B]/60 p-4 sm:grid-cols-2">
+          <div className="card grid grid-cols-1 gap-3.5 p-4 sm:grid-cols-2">
             <div>
               <label
                 htmlFor="schedule-date"
-                className="block text-xs font-bold uppercase tracking-wide text-slate-300"
+                className="block text-sm font-bold text-ink"
               >
-                Tanggal Kunjungan *
+                Tanggal kunjungan *
               </label>
               <input
                 id="schedule-date"
@@ -221,24 +251,24 @@ export const Step3DamageForm: React.FC<Step3DamageFormProps> = ({
                 min={todayIso}
                 value={scheduledDate}
                 onChange={(e) => onChangeScheduledDate(e.target.value)}
-                className="mt-1.5 w-full rounded-lg border border-white/10 bg-[#0F172A] px-3 py-2 text-sm text-slate-100 focus:border-amber-500 focus:outline-none"
+                className="input mt-1.5"
               />
             </div>
 
             <div>
               <label
                 htmlFor="schedule-slot"
-                className="block text-xs font-bold uppercase tracking-wide text-slate-300"
+                className="block text-sm font-bold text-ink"
               >
-                Sesi Jam Kunjungan *
+                Pilih jam *
               </label>
               <select
                 id="schedule-slot"
                 value={scheduledTimeSlot}
                 onChange={(e) => onChangeScheduledTimeSlot(e.target.value)}
-                className="mt-1.5 w-full rounded-lg border border-white/10 bg-[#0F172A] px-3 py-2 text-sm text-slate-100 focus:border-amber-500 focus:outline-none"
+                className="input mt-1.5"
               >
-                <option value="">-- Pilih Jam --</option>
+                <option value="">-- Pilih jam kunjungan --</option>
                 {TIME_SLOTS.map((slot) => (
                   <option key={slot} value={slot}>
                     {slot}
@@ -250,23 +280,25 @@ export const Step3DamageForm: React.FC<Step3DamageFormProps> = ({
         )}
       </div>
 
-      {/* Navigasi Langkah */}
-      <div className="flex flex-col-reverse justify-between gap-3 sm:flex-row">
+      {/* Tombol Navigasi Bawah */}
+      <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-between">
         <button
           type="button"
           onClick={onBack}
-          className="rounded-xl border border-white/10 bg-[#1E293B] px-5 py-3 text-sm font-bold text-slate-200 transition hover:bg-slate-700"
+          className="btn-secondary w-full sm:w-auto"
         >
-          ← Kembali
+          <ArrowLeft className="h-4 w-4" />
+          <span>Kembali</span>
         </button>
 
         <button
           type="button"
           onClick={onNext}
           disabled={!isScheduleValid}
-          className="rounded-xl bg-amber-500 px-6 py-3 text-sm font-extrabold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-50"
+          className="btn-primary w-full sm:w-auto"
         >
-          Lanjut ke Ringkasan & Konfirmasi →
+          <span>Lanjut cek pesanan</span>
+          <ArrowRight className="h-4 w-4" strokeWidth={2.5} />
         </button>
       </div>
     </div>

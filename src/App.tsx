@@ -1,3 +1,4 @@
+import { MapPin } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import { AdminStorePanel } from './components/AdminStorePanel';
 import {
@@ -237,12 +238,7 @@ export function App() {
   }, [orders]);
 
   return (
-    <div className="min-h-screen bg-[#0B1120] text-slate-100 selection:bg-amber-500/30 selection:text-amber-200">
-      {/* Ambient subtle radial glow */}
-      <div className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="absolute -top-40 left-1/2 h-80 w-[44rem] -translate-x-1/2 rounded-full bg-amber-500/[0.06] blur-3xl" />
-      </div>
-
+    <div className="min-h-screen bg-page text-ink">
       <HeaderRoleSwitch
         activeRole={activeRole}
         activeStore={activeStore}
@@ -250,7 +246,7 @@ export function App() {
         onChangeRole={setActiveRole}
       />
 
-      <main className="relative mx-auto max-w-4xl px-4 py-6 sm:py-8">
+      <main className="mx-auto max-w-2xl px-4 py-5 sm:py-7">
         {activeRole === 'admin_tukang' ? (
           <AdminStorePanel
             orders={orders}
@@ -260,50 +256,62 @@ export function App() {
             onSelectOrderForTracking={handleOpenOrderTrackingFromAdmin}
           />
         ) : (
-          <div className="space-y-6">
-            {/* Progress Bar Wizard (Langkah 1 - 4) */}
-            {wizardStep < 5 && (
-              <div className="rounded-2xl border border-white/10 bg-[#131C31]/90 p-4 shadow-xl shadow-black/25 backdrop-blur-md">
-                <div className="grid grid-cols-4 gap-2.5">
-                  {[
-                    { step: 1, label: 'Layanan' },
-                    { step: 2, label: 'Lokasi' },
-                    { step: 3, label: 'Kerusakan' },
-                    { step: 4, label: 'Konfirmasi' },
-                  ].map((item) => {
-                    const isCurrent = wizardStep === item.step;
-                    const isPassed = wizardStep > item.step;
-                    return (
-                      <div key={item.step} className="space-y-2">
-                        <div
-                          className={`h-2 rounded-full transition-all duration-300 ${
-                            isPassed
-                              ? 'bg-emerald-500 shadow-sm shadow-emerald-500/30'
-                              : isCurrent
-                              ? 'bg-amber-500 shadow-sm shadow-amber-500/40'
-                              : 'bg-slate-800'
-                          }`}
-                        />
-                        <p
-                          className={`text-center text-[11px] font-bold tracking-wide ${
-                            isCurrent
-                              ? 'text-amber-400'
-                              : isPassed
-                              ? 'text-emerald-400'
-                              : 'text-slate-500'
-                          }`}
-                        >
-                          {item.step}. {item.label}
-                        </p>
-                      </div>
-                    );
-                  })}
+          <div className="space-y-5">
+            {/* Banner Biru Khusus Langkah 1 */}
+            {wizardStep === 1 && (
+              <section className="rounded-2xl bg-brand px-5 py-5 text-white shadow-sm">
+                <h1 className="text-xl font-extrabold leading-snug tracking-tight">
+                  Ada yang rusak di rumah?
+                </h1>
+                <p className="mt-1 text-sm text-blue-100">
+                  Tukang terdekat datang, bahan bisa sekalian diantar.
+                </p>
+                <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white">
+                  <MapPin className="h-3.5 w-3.5 shrink-0 text-accent" />
+                  <span>
+                    Melayani sampai {activeStore.radiusKm} km dari Blotongan
+                  </span>
                 </div>
-              </div>
+              </section>
             )}
 
-            {/* Konten Step Aktif */}
-            <div className="rounded-2xl border border-white/10 bg-[#131C31] p-5 shadow-2xl shadow-black/35 sm:p-6">
+            {/* Indikator Langkah (Langkah 1 - 4) */}
+            {wizardStep < 5 && (
+              <nav aria-label="Tahapan pemesanan" className="grid grid-cols-4 gap-2">
+                {[
+                  { step: 1, label: 'Layanan' },
+                  { step: 2, label: 'Lokasi' },
+                  { step: 3, label: 'Detail' },
+                  { step: 4, label: 'Pesan' },
+                ].map((item) => {
+                  const isCurrent = wizardStep === item.step;
+                  const isPassed = wizardStep > item.step;
+                  return (
+                    <div key={item.step} className="space-y-1.5">
+                      <div
+                        className={`h-1.5 rounded-full transition-colors ${
+                          isCurrent || isPassed ? 'bg-brand' : 'bg-line'
+                        }`}
+                      />
+                      <p
+                        className={`text-center text-xs font-bold ${
+                          isCurrent
+                            ? 'text-brand'
+                            : isPassed
+                            ? 'text-ink'
+                            : 'text-muted'
+                        }`}
+                      >
+                        {item.label}
+                      </p>
+                    </div>
+                  );
+                })}
+              </nav>
+            )}
+
+            {/* Konten Step Aktif (Tanpa pembungkus kartu besar agar lega di HP) */}
+            <div>
               {wizardStep === 1 && (
                 <Step1ServiceSelect
                   selectedServiceId={selectedServiceId}

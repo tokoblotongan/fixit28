@@ -1,36 +1,154 @@
 @import "tailwindcss";
 
+@theme {
+  --color-brand: #1A56DB;
+  --color-brand-soft: #EAF1FF;
+  --color-accent: #FFB020;
+  --color-ink: #12213F;
+  --color-muted: #5B6B8C;
+  --color-page: #F6F9FF;
+  --color-line: #E1E8F5;
+  --color-ok: #12804A;
+  --color-danger: #C62828;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
 @layer base {
   :root {
-    color-scheme: dark;
+    color-scheme: light;
   }
 
   html,
   body {
-    background-color: #0B1120;
-    color: #F1F5F9;
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    background-color: var(--color-page);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    overflow-x: hidden;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 
-  /* Custom subtle dark scrollbar */
-  ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+  :focus-visible {
+    outline: 3px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .card {
+    background-color: #FFFFFF;
+    border: 1px solid var(--color-line);
+    border-radius: 1rem;
+    box-shadow: 0 1px 3px rgba(18, 33, 63, 0.05);
   }
 
-  ::-webkit-scrollbar-track {
-    background: #0B1120;
+  .card-selected {
+    background-color: var(--color-brand-soft);
+    border: 2px solid var(--color-brand);
+    border-radius: 1rem;
+    box-shadow: 0 4px 12px rgba(26, 86, 219, 0.08);
   }
 
-  ::-webkit-scrollbar-thumb {
-    background: #1E293B;
-    border-radius: 9999px;
-    border: 2px solid #0B1120;
+  .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 48px;
+    padding: 0.75rem 1.25rem;
+    border-radius: 0.875rem;
+    background-color: var(--color-accent);
+    color: var(--color-ink);
+    font-weight: 700;
+    font-size: 0.9375rem;
+    line-height: 1.25rem;
+    box-shadow: 0 2px 8px rgba(255, 176, 32, 0.28);
+    transition: background-color 0.15s ease, transform 0.1s ease, opacity 0.15s ease;
+    cursor: pointer;
   }
 
-  ::-webkit-scrollbar-thumb:hover {
-    background: #334155;
+  .btn-primary:hover:not(:disabled) {
+    background-color: #F5A30A;
+  }
+
+  .btn-primary:active:not(:disabled) {
+    transform: scale(0.99);
+  }
+
+  .btn-primary:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    box-shadow: none;
+  }
+
+  .btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 48px;
+    padding: 0.75rem 1.125rem;
+    border-radius: 0.875rem;
+    background-color: #FFFFFF;
+    color: var(--color-ink);
+    border: 1px solid var(--color-line);
+    font-weight: 600;
+    font-size: 0.9375rem;
+    line-height: 1.25rem;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+    cursor: pointer;
+  }
+
+  .btn-secondary:hover:not(:disabled) {
+    background-color: var(--color-brand-soft);
+    border-color: var(--color-brand);
+  }
+
+  .btn-secondary:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .input {
+    width: 100%;
+    min-height: 48px;
+    padding: 0.75rem 0.875rem;
+    border-radius: 0.75rem;
+    background-color: #FFFFFF;
+    color: var(--color-ink);
+    border: 1px solid var(--color-line);
+    font-size: 16px;
+    line-height: 1.5;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  .input::placeholder {
+    color: var(--color-muted);
+    opacity: 0.75;
+  }
+
+  .input:focus {
+    outline: none;
+    border-color: var(--color-brand);
+    box-shadow: 0 0 0 3px rgba(26, 86, 219, 0.14);
+  }
+
+  .title {
+    color: var(--color-ink);
+    font-weight: 800;
+    font-size: 1.375rem;
+    line-height: 1.3;
+    letter-spacing: -0.015em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

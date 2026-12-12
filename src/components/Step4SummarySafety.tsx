@@ -1,3 +1,4 @@
+import { ArrowLeft, CheckCircle2, ShieldCheck } from 'lucide-react';
 import React, { useState } from 'react';
 import {
   CANCEL_VISIT_FEE,
@@ -36,170 +37,159 @@ export const Step4SummarySafety: React.FC<Step4SummarySafetyProps> = ({
   const allChecked = agreeSafety && agreeOnSiteEstimate && agreeCancelFee;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div>
-        <span className="inline-block rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-300">
-          Langkah 4 dari 4
-        </span>
-        <h2 className="mt-2.5 text-xl font-bold tracking-tight text-slate-100">
-          Ringkasan Biaya & Persetujuan Keselamatan
-        </h2>
-        <p className="mt-1 text-sm text-slate-400">
-          Periksa kembali detail pesanan dan centang seluruh persetujuan kerja
-          sebelum mengirim order.
+        <h2 className="title">Cek pesanan Anda</h2>
+        <p className="mt-1 text-sm text-muted">
+          Pastikan detail pekerjaan dan biaya sudah sesuai sebelum pesan.
         </p>
       </div>
 
       {/* Ringkasan Detail Pesanan */}
-      <div className="space-y-3 rounded-xl border border-white/10 bg-[#1E293B]/60 p-4 text-sm">
-        <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
-          <span className="text-slate-400">Hub Toko Material</span>
-          <span className="font-bold text-slate-100">{store.name}</span>
-        </div>
-
-        <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
-          <span className="text-slate-400">Layanan & Volume</span>
-          <span className="font-bold text-slate-100">
+      <div className="card space-y-3 p-4 text-sm">
+        <div className="flex items-start justify-between gap-3 border-b border-line pb-3">
+          <span className="text-muted">Layanan</span>
+          <span className="text-right font-bold text-ink">
             {service.title} ({orderDraft.quantity} {service.unitLabel})
           </span>
         </div>
 
-        <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
-          <span className="text-slate-400">Pemesan & Lokasi</span>
-          <span className="text-right font-semibold text-slate-100">
-            {orderDraft.customerName} ({orderDraft.distanceFromStoreKm.toFixed(1)}{' '}
-            km)
+        <div className="flex items-start justify-between gap-3 border-b border-line pb-3">
+          <span className="text-muted">Bahan</span>
+          <span className="text-right font-bold text-ink">
+            {orderDraft.includeMaterialPackage
+              ? `Sekalian bahannya (${service.materialPackageTitle})`
+              : 'Jasa saja'}
           </span>
         </div>
 
-        <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
-          <span className="text-slate-400">Jadwal Pengerjaan</span>
-          <span className="font-semibold text-slate-100">
+        <div className="flex items-start justify-between gap-3 border-b border-line pb-3">
+          <span className="text-muted">Pemesan & lokasi</span>
+          <span className="text-right font-semibold text-ink">
+            {orderDraft.customerName} ({orderDraft.distanceFromStoreKm.toFixed(1)}{' '}
+            km dari {store.name})
+          </span>
+        </div>
+
+        <div className="flex items-start justify-between gap-3 border-b border-line pb-3">
+          <span className="text-muted">Jadwal</span>
+          <span className="text-right font-semibold text-ink">
             {orderDraft.scheduleType === 'urgent'
-              ? 'Darurat (Berangkat Segera)'
+              ? 'Darurat (berangkat segera)'
               : `${orderDraft.scheduledDate} • ${orderDraft.scheduledTimeSlot}`}
           </span>
         </div>
 
-        <div className="flex items-center justify-between">
-          <span className="text-slate-400">Mitra Tukang</span>
-          <span className="font-semibold text-slate-100">
+        <div className="flex items-start justify-between gap-3">
+          <span className="text-muted">Tukang</span>
+          <span className="text-right font-semibold text-ink">
             {assignedTukang
-              ? `${assignedTukang.name} (★ ${assignedTukang.rating.toFixed(1)})`
-              : 'Penugasan Otomatis oleh Admin Toko'}
+              ? `${assignedTukang.name} (${assignedTukang.rating.toFixed(1)})`
+              : 'Dipilihkan admin toko'}
           </span>
         </div>
       </div>
 
       {/* Rincian Biaya Transparan */}
-      <div className="space-y-2.5 rounded-xl border border-amber-500/25 bg-[#0B1120] p-5 text-sm shadow-inner">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-amber-400">
-          Rincian Biaya Transparan
-        </h3>
+      <div className="card space-y-2.5 p-4 text-sm">
+        <h3 className="text-sm font-extrabold text-ink">Rincian biaya</h3>
 
-        <div className="flex justify-between text-slate-400">
+        <div className="flex justify-between gap-3 text-muted">
           <span>
-            Biaya Jasa ({orderDraft.quantity} {service.unitLabel} ×{' '}
+            Biaya jasa ({orderDraft.quantity} {service.unitLabel} ×{' '}
             {formatIDR(service.basePrice)})
           </span>
-          <span className="font-semibold text-slate-100">
+          <span className="shrink-0 font-semibold text-ink">
             {formatIDR(orderDraft.serviceSubtotal)}
           </span>
         </div>
 
         {orderDraft.includeMaterialPackage && (
-          <div className="flex justify-between text-slate-400">
+          <div className="flex justify-between gap-3 text-muted">
             <span>
-              Paket Material TB Blotongan ({orderDraft.quantity}{' '}
+              Paket bahan {store.name} ({orderDraft.quantity}{' '}
               {service.unitLabel})
             </span>
-            <span className="font-semibold text-slate-100">
+            <span className="shrink-0 font-semibold text-ink">
               {formatIDR(orderDraft.materialSubtotal)}
             </span>
           </div>
         )}
 
         {orderDraft.scheduleType === 'urgent' && (
-          <div className="flex justify-between text-slate-400">
-            <span>Biaya Layanan Darurat ({formatIDR(URGENT_FEE)})</span>
-            <span className="font-semibold text-slate-100">
+          <div className="flex justify-between gap-3 text-muted">
+            <span>Biaya datang segera ({formatIDR(URGENT_FEE)})</span>
+            <span className="shrink-0 font-semibold text-ink">
               {formatIDR(orderDraft.urgentFee)}
             </span>
           </div>
         )}
 
-        <div className="flex justify-between text-slate-400">
-          <span>Biaya Layanan & Aplikasi ({formatIDR(PLATFORM_FEE)})</span>
-          <span className="font-semibold text-slate-100">
+        <div className="flex justify-between gap-3 text-muted">
+          <span>Biaya layanan ({formatIDR(PLATFORM_FEE)})</span>
+          <span className="shrink-0 font-semibold text-ink">
             {formatIDR(orderDraft.platformFee)}
           </span>
         </div>
 
-        <div className="flex items-center justify-between border-t border-white/10 pt-3">
-          <span className="text-base font-bold text-slate-100">
-            Total Estimasi Pembayaran
+        <div className="flex items-center justify-between border-t border-line pt-3">
+          <span className="text-base font-extrabold text-ink">
+            Total perkiraan
           </span>
-          <span className="text-xl font-extrabold tracking-tight text-amber-400">
+          <span className="text-xl font-extrabold tracking-tight text-brand">
             {formatIDR(orderDraft.totalPrice)}
           </span>
         </div>
       </div>
 
-      {/* 3 Checkbox Persetujuan Wajib */}
-      <div className="space-y-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4">
-        <h3 className="text-sm font-bold text-amber-300">
-          Persetujuan Keselamatan & Ketentuan Kerja (Wajib Dicentang)
-        </h3>
+      {/* 3 Centang Keselamatan & Ketentuan Kerja */}
+      <div className="card space-y-3.5 border-brand/30 bg-brand-soft/45 p-4">
+        <div className="flex items-center gap-2 text-brand">
+          <ShieldCheck className="h-5 w-5 shrink-0" />
+          <h3 className="text-sm font-extrabold text-ink">
+            Persetujuan kerja & keselamatan (wajib dicentang)
+          </h3>
+        </div>
 
-        <label className="flex cursor-pointer items-start gap-3 text-xs leading-relaxed text-slate-200">
+        <label className="flex cursor-pointer items-start gap-3 text-xs leading-relaxed text-ink">
           <input
             type="checkbox"
             checked={agreeSafety}
             onChange={(e) => setAgreeSafety(e.target.checked)}
-            className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-600 bg-slate-900 accent-amber-500"
+            className="mt-0.5 h-5 w-5 shrink-0 rounded border-line bg-white accent-brand"
           />
           <span>
-            <strong className="text-white">
-              Keamanan Area & Ketinggian:
-            </strong>{' '}
-            Saya memastikan akses kerja di lokasi aman, bebas kabel listrik
-            terbuka, serta menginformasikan apabila pekerjaan berada di
-            ketinggian yang memerlukan tangga khusus.
+            <strong>Keamanan area & ketinggian:</strong> Saya memastikan area
+            kerja aman, bebas kabel listrik terbuka, dan memberi tahu jika butuh
+            tangga khusus.
           </span>
         </label>
 
-        <label className="flex cursor-pointer items-start gap-3 text-xs leading-relaxed text-slate-200">
+        <label className="flex cursor-pointer items-start gap-3 text-xs leading-relaxed text-ink">
           <input
             type="checkbox"
             checked={agreeOnSiteEstimate}
             onChange={(e) => setAgreeOnSiteEstimate(e.target.checked)}
-            className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-600 bg-slate-900 accent-amber-500"
+            className="mt-0.5 h-5 w-5 shrink-0 rounded border-line bg-white accent-brand"
           />
           <span>
-            <strong className="text-white">
-              Konfirmasi Volume & Material Tambahan:
-            </strong>{' '}
-            Apabila ditemukan kerusakan tersembunyi di lokasi yang memerlukan
-            tambahan satuan kerja atau material dari {store.name}, pengerjaan
-            tambahan hanya dilakukan setelah persetujuan saya.
+            <strong>Tambahan bahan di lokasi:</strong> Jika ditemukan kerusakan
+            lain yang butuh tambahan kerja atau bahan dari {store.name}, hanya
+            dikerjakan setelah saya setuju.
           </span>
         </label>
 
-        <label className="flex cursor-pointer items-start gap-3 text-xs leading-relaxed text-slate-200">
+        <label className="flex cursor-pointer items-start gap-3 text-xs leading-relaxed text-ink">
           <input
             type="checkbox"
             checked={agreeCancelFee}
             onChange={(e) => setAgreeCancelFee(e.target.checked)}
-            className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-600 bg-slate-900 accent-amber-500"
+            className="mt-0.5 h-5 w-5 shrink-0 rounded border-line bg-white accent-brand"
           />
           <span>
-            <strong className="text-white">
-              Kebijakan Pembatalan Kunjungan:
-            </strong>{' '}
-            Jika saya membatalkan pesanan secara sepihak setelah mitra tukang
-            tiba di lokasi, saya bersedia membayar biaya kunjungan dan
-            transportasi sebesar{' '}
-            <strong className="text-amber-300">
+            <strong>Pembatalan mendadak:</strong> Jika saya membatalkan sepihak
+            saat tukang sudah tiba di rumah, saya bersedia membayar biaya datang{' '}
+            <strong className="text-brand">
               {formatIDR(CANCEL_VISIT_FEE)}
             </strong>
             .
@@ -207,23 +197,25 @@ export const Step4SummarySafety: React.FC<Step4SummarySafetyProps> = ({
         </label>
       </div>
 
-      {/* Navigasi Langkah */}
-      <div className="flex flex-col-reverse justify-between gap-3 sm:flex-row">
+      {/* Tombol Navigasi Bawah */}
+      <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-between">
         <button
           type="button"
           onClick={onBack}
-          className="rounded-xl border border-white/10 bg-[#1E293B] px-5 py-3 text-sm font-bold text-slate-200 transition hover:bg-slate-700"
+          className="btn-secondary w-full sm:w-auto"
         >
-          ← Kembali
+          <ArrowLeft className="h-4 w-4" />
+          <span>Kembali</span>
         </button>
 
         <button
           type="button"
           onClick={onConfirmOrder}
           disabled={!allChecked}
-          className="rounded-xl bg-amber-500 px-6 py-3 text-sm font-extrabold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-50"
+          className="btn-primary w-full sm:w-auto"
         >
-          Konfirmasi & Buat Order Fixit28 ✓
+          <CheckCircle2 className="h-5 w-5" strokeWidth={2.4} />
+          <span>Konfirmasi & Buat Order</span>
         </button>
       </div>
     </div>

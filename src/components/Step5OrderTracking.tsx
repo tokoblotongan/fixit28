@@ -1,3 +1,9 @@
+import {
+  Check,
+  MessageCircle,
+  Plus,
+  ShieldCheck,
+} from 'lucide-react';
 import React from 'react';
 import {
   FixitOrder,
@@ -28,33 +34,29 @@ interface StatusStepItem {
 const ORDER_STATUS_STEPS: StatusStepItem[] = [
   {
     status: 'searching',
-    title: 'Mencari Tukang Terdekat',
-    description:
-      'Sistem memverifikasi ketersediaan tukang terverifikasi di sekitar lokasi Anda.',
+    title: 'Mencari tukang terdekat',
+    description: 'Kami sedang menghubungkan pesanan Anda ke tukang siap jalan.',
   },
   {
     status: 'accepted',
-    title: 'Tukang Diterima',
-    description:
-      'Mitra tukang telah mengonfirmasi pesanan dan menyiapkan peralatan kerja.',
+    title: 'Tukang siap',
+    description: 'Tukang sudah menerima pesanan dan menyiapkan alat kerja.',
   },
   {
     status: 'on_the_way',
-    title: 'Dalam Perjalanan',
+    title: 'Dalam perjalanan',
     description:
-      'Tukang (bersama paket material TB Blotongan jika dipilih) sedang menuju lokasi Anda.',
+      'Tukang menuju rumah Anda (bersama bahan jika dipilih).',
   },
   {
     status: 'working',
-    title: 'Sedang Dikerjakan',
-    description:
-      'Perbaikan berlangsung sesuai volume dan standar keamanan yang disepakati.',
+    title: 'Sedang dikerjakan',
+    description: 'Perbaikan sedang berlangsung di lokasi Anda.',
   },
   {
     status: 'completed',
-    title: 'Pekerjaan Selesai',
-    description:
-      'Pekerjaan telah selesai diperiksa dan masuk masa garansi retensi.',
+    title: 'Selesai',
+    description: 'Pekerjaan selesai dan garansi 7 hari aktif.',
   },
 ];
 
@@ -69,40 +71,44 @@ export const Step5OrderTracking: React.FC<Step5OrderTrackingProps> = ({
     (step) => step.status === order.status
   );
 
+  const activeStep =
+    ORDER_STATUS_STEPS[currentStepIndex] ?? ORDER_STATUS_STEPS[0];
+
   const whatsappUrl = buildOrderWhatsAppUrl(order, store, service.title);
 
   return (
-    <div className="space-y-6">
-      {/* Header Status Order */}
-      <div className="flex flex-col justify-between gap-3 rounded-2xl border border-white/10 bg-[#0B1120] p-5 sm:flex-row sm:items-center">
-        <div>
-          <span className="inline-block rounded-full border border-amber-500/30 bg-amber-500/15 px-3 py-1 font-mono text-xs font-bold text-amber-300">
-            ID Order: {order.id}
+    <div className="space-y-5">
+      {/* Banner Biru Status & ID Pesanan */}
+      <section className="rounded-2xl bg-brand p-5 text-white shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="rounded-full bg-white/15 px-3 py-1 font-mono text-xs font-extrabold text-white">
+            ID {order.id}
           </span>
-          <h2 className="mt-2.5 text-xl font-extrabold tracking-tight text-slate-100">
-            Pelacakan Pesanan Real-Time
-          </h2>
-          <p className="mt-0.5 text-xs text-slate-400">
-            Hub Toko: <span className="text-slate-200">{store.name}</span> •
-            Jarak: {order.distanceFromStoreKm.toFixed(1)} km
-          </p>
+          <span className="text-xs font-semibold text-blue-100">
+            Jarak {order.distanceFromStoreKm.toFixed(1)} km
+          </span>
         </div>
+
+        <h2 className="mt-3 text-xl font-extrabold leading-snug tracking-tight">
+          {activeStep.title}
+        </h2>
+        <p className="mt-1 text-sm text-blue-100">{activeStep.description}</p>
 
         <a
           href={whatsappUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-3 text-xs font-extrabold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400"
+          className="mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-ok px-4 py-3 text-sm font-extrabold text-white shadow-xs transition hover:brightness-110"
         >
-          <span>💬</span>
-          <span>Kirim Rincian ke WhatsApp Toko</span>
+          <MessageCircle className="h-5 w-5 shrink-0" />
+          <span>Kirim ke WhatsApp toko</span>
         </a>
-      </div>
+      </section>
 
-      {/* Stepper Progres Status */}
-      <div className="rounded-xl border border-white/10 bg-[#1E293B]/60 p-5">
-        <h3 className="mb-4 text-sm font-bold text-slate-100">
-          Status Pengerjaan Saat Ini
+      {/* Garis Waktu 5 Tahap Status */}
+      <section className="card p-4">
+        <h3 className="mb-4 text-sm font-extrabold text-ink">
+          Perkembangan pesanan
         </h3>
 
         <ol className="space-y-4">
@@ -111,48 +117,52 @@ export const Step5OrderTracking: React.FC<Step5OrderTrackingProps> = ({
             const isCurrent = index === currentStepIndex;
 
             return (
-              <li key={step.status} className="flex items-start gap-3.5">
+              <li key={step.status} className="flex items-start gap-3">
                 <div className="flex flex-col items-center">
                   <span
                     className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-extrabold ${
                       isCompleted
-                        ? 'bg-emerald-500 text-slate-950'
+                        ? 'bg-brand text-white'
                         : isCurrent
-                        ? 'bg-amber-500 text-slate-950 ring-4 ring-amber-500/20'
-                        : 'border border-white/10 bg-[#0F172A] text-slate-500'
+                        ? 'bg-accent text-ink ring-4 ring-accent/25'
+                        : 'border border-line bg-page text-muted'
                     }`}
                   >
-                    {isCompleted ? '✓' : index + 1}
+                    {isCompleted ? (
+                      <Check className="h-4 w-4" strokeWidth={2.8} />
+                    ) : (
+                      index + 1
+                    )}
                   </span>
                   {index < ORDER_STATUS_STEPS.length - 1 && (
                     <span
                       className={`mt-1 h-7 w-0.5 ${
-                        isCompleted ? 'bg-emerald-500' : 'bg-slate-800'
+                        isCompleted ? 'bg-brand' : 'bg-line'
                       }`}
                     />
                   )}
                 </div>
 
-                <div className="pt-0.5">
-                  <div className="flex items-center gap-2">
+                <div className="min-w-0 pt-0.5">
+                  <div className="flex flex-wrap items-center gap-2">
                     <p
                       className={`text-sm font-bold ${
                         isCurrent
-                          ? 'text-amber-400'
+                          ? 'text-ink'
                           : isCompleted
-                          ? 'text-slate-100'
-                          : 'text-slate-500'
+                          ? 'text-brand'
+                          : 'text-muted'
                       }`}
                     >
                       {step.title}
                     </p>
                     {isCurrent && (
-                      <span className="rounded border border-amber-500/30 bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-300">
-                        Aktif
+                      <span className="rounded-md bg-accent/25 px-2 py-0.5 text-[11px] font-extrabold text-ink">
+                        Saat ini
                       </span>
                     )}
                   </div>
-                  <p className="mt-0.5 text-xs text-slate-400">
+                  <p className="mt-0.5 text-xs text-muted">
                     {step.description}
                   </p>
                 </div>
@@ -161,95 +171,84 @@ export const Step5OrderTracking: React.FC<Step5OrderTrackingProps> = ({
           })}
         </ol>
 
-        {/* Catatan Garansi Retensi 7 Hari saat Selesai */}
+        {/* Info Garansi 7 Hari saat Selesai */}
         {order.status === 'completed' && (
-          <div className="mt-5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-emerald-100">
-            <div className="flex items-start gap-3">
-              <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-xs font-bold text-slate-950">
-                🛡️
-              </span>
-              <div>
-                <p className="text-sm font-extrabold text-emerald-300">
-                  Garansi Retensi Perbaikan 7 Hari Aktif
-                </p>
-                <p className="mt-1 text-xs leading-relaxed text-emerald-200/90">
-                  Pekerjaan dilindungi garansi retensi selama{' '}
-                  <strong className="text-white">7 hari kalender</strong> sejak
-                  dinyatakan selesai. Jika terjadi kebocoran ulang atau kendala
-                  pada titik yang sama, hubungi {store.name} dengan menyertakan
-                  ID Order <strong className="text-white">{order.id}</strong>{' '}
-                  untuk pengecekan ulang gratis.
-                </p>
-              </div>
+          <div className="mt-4 flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-ok">
+            <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0" />
+            <div>
+              <p className="text-sm font-extrabold">
+                Garansi perbaikan 7 hari aktif
+              </p>
+              <p className="mt-0.5 text-xs leading-relaxed text-emerald-900/85">
+                Jika bagian yang sama bermasalah dalam 7 hari, hubungi{' '}
+                {store.name} dengan kode <strong>{order.id}</strong> untuk cek
+                ulang gratis.
+              </p>
             </div>
           </div>
         )}
-      </div>
+      </section>
 
-      {/* Ringkasan Pesanan Aktif */}
-      <div className="space-y-3 rounded-xl border border-white/10 bg-[#1E293B]/60 p-5 text-sm">
-        <h3 className="text-sm font-bold text-slate-100">
-          Ringkasan Pesanan Anda
-        </h3>
+      {/* Ringkasan Pesanan */}
+      <section className="card space-y-3 p-4 text-sm">
+        <h3 className="text-sm font-extrabold text-ink">Ringkasan pesanan</h3>
 
-        <div className="grid grid-cols-1 gap-3 border-t border-white/10 pt-3 sm:grid-cols-2">
-          <div>
-            <p className="text-xs text-slate-400">Layanan</p>
-            <p className="font-bold text-slate-100">
+        <div className="space-y-2.5 border-t border-line pt-3">
+          <div className="flex items-start justify-between gap-3">
+            <span className="text-muted">Layanan</span>
+            <span className="text-right font-bold text-ink">
               {service.title} ({order.quantity} {service.unitLabel})
-            </p>
+            </span>
           </div>
 
-          <div>
-            <p className="text-xs text-slate-400">Mitra Tukang</p>
-            <p className="font-bold text-slate-100">
+          <div className="flex items-start justify-between gap-3">
+            <span className="text-muted">Tukang</span>
+            <span className="text-right font-semibold text-ink">
               {assignedTukang
-                ? `${assignedTukang.name} (★ ${assignedTukang.rating.toFixed(1)})`
-                : 'Penugasan Admin Toko'}
-            </p>
+                ? `${assignedTukang.name} (${assignedTukang.rating.toFixed(1)})`
+                : 'Dipilihkan admin toko'}
+            </span>
           </div>
 
-          <div>
-            <p className="text-xs text-slate-400">Pemesan & Alamat</p>
-            <p className="font-semibold text-slate-200">
-              {order.customerName} ({order.customerPhone})
-            </p>
-            <p className="text-xs text-slate-400">{order.customerAddress}</p>
-          </div>
-
-          <div>
-            <p className="text-xs text-slate-400">Paket Material</p>
-            <p className="font-semibold text-slate-200">
+          <div className="flex items-start justify-between gap-3">
+            <span className="text-muted">Bahan</span>
+            <span className="text-right font-semibold text-ink">
               {order.includeMaterialPackage
-                ? `${service.materialPackageTitle} (${formatIDR(
-                    order.materialSubtotal
-                  )})`
-                : 'Tanpa Paket Material (Jasa Saja)'}
-            </p>
+                ? `Sekalian bahannya (${formatIDR(order.materialSubtotal)})`
+                : 'Jasa saja'}
+            </span>
+          </div>
+
+          <div className="flex items-start justify-between gap-3">
+            <span className="text-muted">Alamat</span>
+            <span className="text-right text-xs font-medium text-ink">
+              {order.customerName} • {order.customerAddress}
+            </span>
           </div>
         </div>
 
-        <div className="flex items-center justify-between border-t border-white/10 pt-3">
-          <span className="font-bold text-slate-300">Total Pembayaran</span>
-          <span className="text-lg font-extrabold tracking-tight text-amber-400">
+        <div className="flex items-center justify-between border-t border-line pt-3">
+          <span className="font-bold text-ink">Total perkiraan</span>
+          <span className="text-lg font-extrabold text-brand">
             {formatIDR(order.totalPrice)}
           </span>
         </div>
-      </div>
+      </section>
 
-      {/* Tombol Buat Pesanan Baru */}
-      <div className="flex flex-col items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#0B1120] p-4 sm:flex-row">
-        <p className="text-xs text-slate-400">
-          Tip: Anda dapat mengubah progres status pesanan melalui tab{' '}
-          <strong className="text-slate-200">Mode Tukang & Admin Toko</strong>{' '}
-          di bagian atas.
+      {/* Petunjuk & Tombol Pesan Baru */}
+      <div className="card space-y-3 p-4">
+        <p className="text-xs text-muted">
+          Untuk simulasi perubahan status, ketuk tombol{' '}
+          <strong className="text-ink">Tukang / Admin</strong> di kanan atas.
         </p>
+
         <button
           type="button"
           onClick={onCreateNewOrder}
-          className="w-full shrink-0 rounded-xl bg-amber-500 px-5 py-2.5 text-xs font-extrabold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:bg-amber-400 sm:w-auto"
+          className="btn-primary w-full"
         >
-          + Buat Pesanan Baru
+          <Plus className="h-5 w-5" strokeWidth={2.5} />
+          <span>Buat pesanan baru</span>
         </button>
       </div>
     </div>

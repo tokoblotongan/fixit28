@@ -2,6 +2,10 @@ import { LogOut, RefreshCw, Wrench } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { AdminApprovalPanel } from './components/AdminApprovalPanel';
 import { AuthScreen } from './components/AuthScreen';
+import {
+  ClientOrderDraft,
+  ClientOrderForm,
+} from './components/ClientOrderForm';
 import { TukangProfilePanel } from './components/TukangProfilePanel';
 import { supabase } from './lib/supabase';
 import type { ProfileRow } from './types/db';
@@ -11,6 +15,7 @@ export function App() {
   const [profile, setProfile] = useState<ProfileRow | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [clientDraft, setClientDraft] = useState<ClientOrderDraft | null>(null);
 
   const loadProfile = useCallback(async (uid: string) => {
     setLoading(true);
@@ -127,14 +132,10 @@ export function App() {
 
       <main className="mx-auto max-w-lg px-4 py-5">
         {profile.role === 'klien' && (
-          <div className="card space-y-2 p-5">
-            <h1 className="text-lg font-extrabold">
-              Halo, {profile.nama || 'Pelanggan'}
-            </h1>
-            <p className="text-sm text-muted">
-              Layar pemesanan jasa tukang siap dipasang di langkah L9–L10.
-            </p>
-          </div>
+          <ClientOrderForm
+            initialDraft={clientDraft}
+            onSubmitDraft={(draft) => setClientDraft(draft)}
+          />
         )}
 
         {profile.role === 'tukang' && (

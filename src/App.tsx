@@ -6,9 +6,10 @@ import {
   ClientOrderDraft,
   ClientOrderForm,
 } from './components/ClientOrderForm';
+import { ClientTukangSelect } from './components/ClientTukangSelect';
 import { TukangProfilePanel } from './components/TukangProfilePanel';
 import { supabase } from './lib/supabase';
-import type { ProfileRow } from './types/db';
+import type { OrderRow, ProfileRow } from './types/db';
 
 export function App() {
   const [userId, setUserId] = useState<string | null>(null);
@@ -16,6 +17,7 @@ export function App() {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [clientDraft, setClientDraft] = useState<ClientOrderDraft | null>(null);
+  const [activeOrder, setActiveOrder] = useState<OrderRow | null>(null);
 
   const loadProfile = useCallback(async (uid: string) => {
     setLoading(true);
@@ -30,7 +32,19 @@ export function App() {
       setErrorMsg('Gagal memuat profil akun. Coba muat ulang.');
       setProfile(null);
     } else {
-      setProfile(data as ProfileRow);
+      const p = data as ProfileRow;
+      setProfile(p);
+      if (p.role === 'klien') {
+        const { data: ord } = await supabase
+          .from('orders')
+          .select('*')
+          .eq('klien', uid)
+          .not('status', 'in', '("selesai","dibatalkan")')
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (ord) setActiveOrder(ord as OrderRow);
+      }
     }
     setLoading(false);
   }, []);
@@ -53,6 +67,8 @@ export function App() {
       if (uid) void loadProfile(uid);
       else {
         setProfile(null);
+        setClientDraft(null);
+        setActiveOrder(null);
         setLoading(false);
       }
     });
@@ -131,12 +147,36 @@ export function App() {
       </header>
 
       <main className="mx-auto max-w-lg px-4 py-5">
-        {profile.role === 'klien' && (
-          <ClientOrderForm
-            initialDraft={clientDraft}
-            onSubmitDraft={(draft) => setClientDraft(draft)}
-          />
-        )}
+        {profile.role === 'klien' &&
+          (clientDraft || activeOrder ? (
+            <ClientTukangSelect
+              userId={profile.id}
+              draft={
+                clientDraft ?? {
+                  layanan: activeOrder!.layanan,
+                  catatan: '',
+                  fotoFile: null,
+                  lat: activeOrder!.lat_kira,
+                  lng: activeOrder!.lng_kira,
+                  alamat: '',
+                  darurat: activeOrder!.darurat,
+                  jadwal: activeOrder!.jadwal,
+                }
+              }
+              activeOrder={activeOrder}
+              onOrderCreated={(ord) => setActiveOrder(ord)}
+              onOrderUpdated={(ord) => setActiveOrder(ord)}
+              onBackToForm={() => {
+                setActiveOrder(null);
+                setClientDraft(null);
+              }}
+            />
+          ) : (
+            <ClientOrderForm
+              initialDraft={clientDraft}
+              onSubmitDraft={(draft) => setClientDraft(draft)}
+            />
+          ))}
 
         {profile.role === 'tukang' && (
           <TukangProfilePanel userId={profile.id} nama={profile.nama} />

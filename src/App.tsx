@@ -7,6 +7,7 @@ import {
   ClientOrderForm,
 } from './components/ClientOrderForm';
 import { ClientTukangSelect } from './components/ClientTukangSelect';
+import { TukangOrderPanel } from './components/TukangOrderPanel';
 import { TukangProfilePanel } from './components/TukangProfilePanel';
 import { supabase } from './lib/supabase';
 import type { OrderRow, ProfileRow } from './types/db';
@@ -18,6 +19,7 @@ export function App() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [clientDraft, setClientDraft] = useState<ClientOrderDraft | null>(null);
   const [activeOrder, setActiveOrder] = useState<OrderRow | null>(null);
+  const [tukangTab, setTukangTab] = useState<'pesanan' | 'profil'>('pesanan');
 
   const loadProfile = useCallback(async (uid: string) => {
     setLoading(true);
@@ -179,7 +181,33 @@ export function App() {
           ))}
 
         {profile.role === 'tukang' && (
-          <TukangProfilePanel userId={profile.id} nama={profile.nama} />
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-line bg-white p-1">
+              <button
+                type="button"
+                onClick={() => setTukangTab('pesanan')}
+                className={`min-h-10 rounded-lg text-xs font-bold transition ${
+                  tukangTab === 'pesanan' ? 'bg-brand text-white' : 'text-muted'
+                }`}
+              >
+                Pesanan Masuk
+              </button>
+              <button
+                type="button"
+                onClick={() => setTukangTab('profil')}
+                className={`min-h-10 rounded-lg text-xs font-bold transition ${
+                  tukangTab === 'profil' ? 'bg-brand text-white' : 'text-muted'
+                }`}
+              >
+                Profil & Lokasi
+              </button>
+            </div>
+            {tukangTab === 'pesanan' ? (
+              <TukangOrderPanel userId={profile.id} />
+            ) : (
+              <TukangProfilePanel userId={profile.id} nama={profile.nama} />
+            )}
+          </div>
         )}
 
         {profile.role === 'admin' && <AdminApprovalPanel />}

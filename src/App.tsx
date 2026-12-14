@@ -41,11 +41,17 @@ export function App() {
           .from('orders')
           .select('*')
           .eq('klien', uid)
-          .not('status', 'in', '("selesai","dibatalkan")')
+          .neq('status', 'dibatalkan')
           .order('created_at', { ascending: false })
           .limit(1)
           .maybeSingle();
-        if (ord) setActiveOrder(ord as OrderRow);
+        if (ord) {
+          const row = ord as OrderRow;
+          const isRestorable =
+            !['dibatalkan', 'ditolak', 'kedaluwarsa'].includes(row.status) &&
+            (row.status !== 'selesai' || !row.klien_bayar);
+          if (isRestorable) setActiveOrder(row);
+        }
       }
     }
     setLoading(false);

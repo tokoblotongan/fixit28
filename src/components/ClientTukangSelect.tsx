@@ -1,7 +1,6 @@
 import {
   AlertCircle,
   ArrowLeft,
-  CheckCircle2,
   Clock,
   Loader2,
   MapPin,
@@ -19,6 +18,7 @@ import {
 } from '../lib/supabase';
 import type { CariTukangResult, OrderRow } from '../types/db';
 import type { ClientOrderDraft } from './ClientOrderForm';
+import { ClientOrderView } from './ClientOrderView';
 
 export interface ClientTukangSelectProps {
   userId: string;
@@ -160,6 +160,17 @@ export const ClientTukangSelect: React.FC<ClientTukangSelectProps> = ({
       (activeOrder.status === 'menunggu' && sisaDetik === 0);
     const isRejected = activeOrder.status === 'ditolak';
 
+    if (!isRejected && !isExpired && activeOrder.status !== 'menunggu') {
+      return (
+        <ClientOrderView
+          order={activeOrder}
+          userId={userId}
+          onOrderUpdated={onOrderUpdated}
+          onCreateNewOrder={onBackToForm}
+        />
+      );
+    }
+
     return (
       <div className="space-y-4">
         <div className="card space-y-3 p-5">
@@ -185,7 +196,7 @@ export const ClientTukangSelect: React.FC<ClientTukangSelectProps> = ({
                 Pilih tukang lain
               </button>
             </>
-          ) : activeOrder.status === 'menunggu' ? (
+          ) : (
             <>
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-sm font-extrabold text-brand">
@@ -201,19 +212,6 @@ export const ClientTukangSelect: React.FC<ClientTukangSelectProps> = ({
                 menerima pesanan ini.
               </p>
             </>
-          ) : (
-            <div className="flex items-center gap-2 text-ok">
-              <CheckCircle2 className="h-5 w-5 shrink-0" />
-              <div>
-                <h2 className="text-sm font-extrabold">
-                  Pesanan diterima tukang!
-                </h2>
-                <p className="text-xs text-muted">
-                  Status saat ini:{' '}
-                  <strong className="capitalize">{activeOrder.status}</strong>
-                </p>
-              </div>
-            </div>
           )}
         </div>
       </div>

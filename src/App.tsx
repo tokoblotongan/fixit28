@@ -45,15 +45,18 @@ export function App() {
           .from('orders')
           .select('*')
           .eq('klien', uid)
-          .neq('status', 'dibatalkan')
           .order('created_at', { ascending: false })
           .limit(1)
           .maybeSingle();
         if (ord) {
           const row = ord as OrderRow;
-          let isRestorable = !['dibatalkan', 'ditolak', 'kedaluwarsa'].includes(
-            row.status
-          );
+          const hasUnpaidVisitFee =
+            row.status === 'dibatalkan' &&
+            row.biaya_kunjungan > 0 &&
+            !row.kunjungan_diterima;
+          let isRestorable =
+            hasUnpaidVisitFee ||
+            !['dibatalkan', 'ditolak', 'kedaluwarsa'].includes(row.status);
           if (isRestorable && row.status === 'selesai' && row.klien_bayar) {
             const { data: rev } = await supabase
               .from('reviews')

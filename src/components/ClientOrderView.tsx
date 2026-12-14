@@ -205,7 +205,7 @@ export const ClientOrderView: React.FC<ClientOrderViewProps> = ({
         },
         (payload) => {
           const updated = payload.new as OrderRow;
-          if (updated.status === 'dibatalkan') {
+          if (updated.status === 'dibatalkan' && updated.biaya_kunjungan <= 0) {
             onOrderUpdated(null);
           } else {
             onOrderUpdated(updated);
@@ -235,8 +235,13 @@ export const ClientOrderView: React.FC<ClientOrderViewProps> = ({
     setBusyAction('cancel');
     setErrorMsg(null);
     try {
-      await ubahStatusOrder(order.id, 'dibatalkan');
-      onOrderUpdated(null);
+      const updated = await ubahStatusOrder(order.id, 'dibatalkan');
+      setConfirmingCancel(false);
+      if (updated.biaya_kunjungan > 0 && !updated.kunjungan_diterima) {
+        onOrderUpdated(updated);
+      } else {
+        onOrderUpdated(null);
+      }
     } catch (err: unknown) {
       setErrorMsg(
         err instanceof Error ? err.message : 'Gagal membatalkan pesanan.'
@@ -307,6 +312,11 @@ export const ClientOrderView: React.FC<ClientOrderViewProps> = ({
     'menunggu_persetujuan',
     'disetujui',
   ].includes(order.status);
+  const hasVisitFeeOnCancel = [
+    'survei',
+    'menunggu_persetujuan',
+    'disetujui',
+  ].includes(order.status);
   const showQuotePanel = [
     'menunggu_persetujuan',
     'disetujui',
@@ -318,6 +328,85 @@ export const ClientOrderView: React.FC<ClientOrderViewProps> = ({
       p.uploader_id === order.tukang ||
       p.keterangan.toLowerCase().includes('selesai')
   );
+
+  if (order.status === 'dibatalkan') {
+    const formattedFee = new Intl.NumberFormat('id-ID', {
+      style: 'currency',
+      currency: 'IDR',
+      maximumFractionDigits: 0,
+    }).format(order.biaya_kunjungan);
+
+    return (
+      <div className="space-y-4">
+        <section className="card space-y-3 p-4">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-start gap-2.5">
+              <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
+                <Banknote className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-extrabold text-ink">
+                  Pesanan Dibatalkan
+                </h2>
+                <p className="mt-0.5 text-xs text-muted">
+                  Layanan {serviceTitle} • Mitra {tukangNama}
+                </p>
+              </div>
+            </div>
+            <span
+              className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                order.kunjungan_diterima
+                  ? 'bg-emerald-50 text-ok'
+                  : 'bg-amber-50 text-amber-800'
+              }`}
+            >
+              {order.kunjungan_diterima ? 'Lunas' : 'Tagihan Kunjungan'}
+            </span>
+          </div>
+
+          {order.biaya_kunjungan > 0 && (
+            <div
+              className={`space-y-2 rounded-xl p-3.5 text-xs ${
+                order.kunjungan_diterima
+                  ? 'bg-emerald-50 text-ok'
+                  : 'border border-amber-200 bg-amber-50 text-amber-950'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="font-bold">Biaya Kunjungan Tukang</span>
+                <strong className="text-sm font-extrabold">
+                  {formattedFee}
+                </strong>
+              </div>
+              {order.kunjungan_diterima ? (
+                <p className="font-semibold">
+                  Tukang telah mengonfirmasi penerimaan biaya kunjungan sebesar{' '}
+                  {formattedFee}.
+                </p>
+              ) : (
+                <p className="font-semibold">
+                  Pesanan dibatalkan setelah tukang tiba di lokasi. Harap bayar
+                  biaya kunjungan {formattedFee} secara tunai langsung ke tukang
+                  ({tukangNama}). Status ini akan tetap tampil hingga tukang
+                  mengonfirmasi penerimaan.
+                </p>
+              )}
+            </div>
+          )}
+
+          {(order.biaya_kunjungan <= 0 || order.kunjungan_diterima) && (
+            <button
+              type="button"
+              onClick={onCreateNewOrder}
+              className="btn-primary w-full text-xs"
+            >
+              Buat Pesanan Baru
+            </button>
+          )}
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
@@ -387,11 +476,13 @@ export const ClientOrderView: React.FC<ClientOrderViewProps> = ({
                 <span>Batalkan pesanan</span>
               </button>
             ) : (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-red-50 p-2.5 text-xs">
-                <span className="font-semibold text-danger">
-                  Yakin batalkan pesanan ini?
-                </span>
-                <div className="flex gap-2">
+              <div className="space-y-2.5 rounded-xl bg-red-50 p-3 text-xs">
+                <p className="font-semibold text-danger">
+                  {hasVisitFeeOnCancel
+                    ? 'Tukang sudah tiba. Membatalkan sekarang dikenai biaya kunjungan Rp25.000, dibayar tunai ke tukang.'
+                    : 'Yakin batalkan pesanan ini?'}
+                </p>
+                <div className="flex justify-end gap-2">
                   <button
                     type="button"
                     disabled={busyAction === 'cancel'}

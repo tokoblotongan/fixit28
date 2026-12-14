@@ -54,6 +54,8 @@ export interface OrderRow {
   app_fee: number;
   klien_bayar: boolean;
   tukang_terima: boolean;
+  biaya_kunjungan: number;
+  kunjungan_diterima: boolean;
   created_at: string;
   updated_at: string;
 }

@@ -84,3 +84,11 @@ export async function konfirmasiBayar(orderId: string): Promise<OrderRow> {
   if (error) throw error;
   return data as OrderRow;
 }
+
+export async function konfirmasiKunjungan(orderId: string): Promise<OrderRow> {
+  const { data, error } = await supabase.rpc('konfirmasi_kunjungan', {
+    p_order_id: orderId,
+  });
+  if (error) throw error;
+  return data as OrderRow;
+}

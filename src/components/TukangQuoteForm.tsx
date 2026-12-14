@@ -93,6 +93,10 @@ export const TukangQuoteForm: React.FC<TukangQuoteFormProps> = ({
   if (order.status === 'diterima') {
     return (
       <div className="space-y-2">
+        <p className="rounded-xl bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-900">
+          Tekan tombol ini hanya jika Anda sudah benar-benar sampai di lokasi
+          klien.
+        </p>
         {errMsg && (
           <p className="rounded-lg bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-danger">
             {errMsg}

@@ -1,4 +1,5 @@
 import {
+  Banknote,
   Check,
   Clock,
   Loader2,
@@ -12,6 +13,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { SERVICE_CATEGORIES } from '../data/catalogData';
 import {
   BUCKET_ORDER_FILES,
+  konfirmasiKunjungan,
   supabase,
   ubahStatusOrder,
 } from '../lib/supabase';
@@ -51,7 +53,7 @@ export const TukangOrderPanel: React.FC<{ userId: string }> = ({ userId }) => {
         .from('orders')
         .select('*')
         .eq('tukang', userId)
-        .not('status', 'in', '("ditolak","kedaluwarsa","dibatalkan")')
+        .not('status', 'in', '("ditolak","kedaluwarsa")')
         .order('created_at', { ascending: false }),
     ]);
 
@@ -64,7 +66,11 @@ export const TukangOrderPanel: React.FC<{ userId: string }> = ({ userId }) => {
     const t = tRow as Pick<TukangRow, 'lat' | 'lng'> | null;
     if (t?.lat != null && t?.lng != null) setMyLoc({ lat: t.lat, lng: t.lng });
 
-    const list = (ordRows ?? []) as OrderRow[];
+    const list = ((ordRows ?? []) as OrderRow[]).filter(
+      (o) =>
+        o.status !== 'dibatalkan' ||
+        (o.biaya_kunjungan > 0 && !o.kunjungan_diterima)
+    );
     setOrders(list);
 
     const map: Record<string, OrderDetailCache> = {};
@@ -146,6 +152,23 @@ export const TukangOrderPanel: React.FC<{ userId: string }> = ({ userId }) => {
       await loadData();
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : 'Gagal memproses.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleConfirmVisitFee = async (orderId: string) => {
+    setBusyId(orderId);
+    setErrorMsg(null);
+    try {
+      await konfirmasiKunjungan(orderId);
+      await loadData();
+    } catch (err: unknown) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : 'Gagal mengonfirmasi penerimaan biaya kunjungan.'
+      );
     } finally {
       setBusyId(null);
     }
@@ -239,7 +262,38 @@ export const TukangOrderPanel: React.FC<{ userId: string }> = ({ userId }) => {
                     />
                   )}
 
-                  {o.status === 'menunggu' ? (
+                  {o.status === 'dibatalkan' ? (
+                    <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs">
+                      <div className="flex items-center gap-2 text-amber-900">
+                        <Banknote className="h-4 w-4 shrink-0" />
+                        <span className="font-extrabold">
+                          Tagihan Biaya Kunjungan
+                        </span>
+                      </div>
+                      <p className="text-amber-950">
+                        Pesanan dari{' '}
+                        <strong>{det?.klienNama || 'Pelanggan'}</strong>{' '}
+                        dibatalkan setelah Anda tiba di lokasi. Tagihan tunai:{' '}
+                        <strong>
+                          Rp{o.biaya_kunjungan.toLocaleString('id-ID')}
+                        </strong>
+                        .
+                      </p>
+                      <button
+                        type="button"
+                        disabled={busyId === o.id}
+                        onClick={() => void handleConfirmVisitFee(o.id)}
+                        className="btn-primary w-full text-xs"
+                      >
+                        {busyId === o.id ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Check className="h-4 w-4" />
+                        )}
+                        <span>Sudah terima Rp25.000</span>
+                      </button>
+                    </div>
+                  ) : o.status === 'menunggu' ? (
                     <div className="grid grid-cols-2 gap-2 pt-1">
                       <button
                         type="button"
@@ -303,7 +357,7 @@ export const TukangOrderPanel: React.FC<{ userId: string }> = ({ userId }) => {
                   )}
                 </article>
 
-                {o.status !== 'menunggu' && (
+                {o.status !== 'menunggu' && o.status !== 'dibatalkan' && (
                   <>
                     <OrderChatBox orderId={o.id} userId={userId} />
                     <div className="card p-4 empty:hidden">

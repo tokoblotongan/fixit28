@@ -55,7 +55,7 @@ export const ClientQuoteReview: React.FC<ClientQuoteReviewProps> = ({
 
   useEffect(() => {
     void loadQuote();
-  }, [loadQuote, order.status]);
+  }, [loadQuote, order.status, order.updated_at]);
 
   if (!quote) return null;
 

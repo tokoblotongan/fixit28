@@ -23,6 +23,8 @@ import type {
 } from '../types/db';
 import { calculateDistanceKm } from '../utils/distance';
 import { OrderChatBox } from './OrderChatBox';
+import { TukangQuoteForm } from './TukangQuoteForm';
+import { TukangWorkControls } from './TukangWorkControls';
 
 interface OrderDetailCache {
   priv?: OrderPrivateRow;
@@ -302,7 +304,17 @@ export const TukangOrderPanel: React.FC<{ userId: string }> = ({ userId }) => {
                 </article>
 
                 {o.status !== 'menunggu' && (
-                  <OrderChatBox orderId={o.id} userId={userId} />
+                  <>
+                    <OrderChatBox orderId={o.id} userId={userId} />
+                    <div className="card p-4 empty:hidden">
+                      <TukangQuoteForm order={o} onUpdated={loadData} />
+                    </div>
+                    <TukangWorkControls
+                      order={o}
+                      userId={userId}
+                      onUpdated={loadData}
+                    />
+                  </>
                 )}
               </div>
             );

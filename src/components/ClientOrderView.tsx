@@ -313,6 +313,11 @@ export const ClientOrderView: React.FC<ClientOrderViewProps> = ({
     'dikerjakan',
     'selesai',
   ].includes(order.status);
+  const completionPhotos = photos.filter(
+    (p) =>
+      p.uploader_id === order.tukang ||
+      p.keterangan.toLowerCase().includes('selesai')
+  );
 
   return (
     <div className="space-y-4">
@@ -524,7 +529,10 @@ export const ClientOrderView: React.FC<ClientOrderViewProps> = ({
         )}
       </section>
 
-      {/* 3. Panel Penawaran Biaya Survei (L13) */}
+      {/* 3. Obrolan Pesanan Real-Time (messages + foto order-files) */}
+      <OrderChatBox orderId={order.id} userId={userId} />
+
+      {/* 4. Panel Penawaran Biaya Survei (L13) */}
       {showQuotePanel && (
         <ClientQuoteReview
           order={order}
@@ -532,9 +540,36 @@ export const ClientOrderView: React.FC<ClientOrderViewProps> = ({
         />
       )}
 
-      {/* 4. Konfirmasi Pembayaran Tunai & Ulasan Bintang 1-5 (L14) */}
+      {/* 5. Foto Hasil Kerja, Konfirmasi Pembayaran Tunai & Ulasan Bintang 1-5 (L14) */}
       {order.status === 'selesai' && (
         <section className="card space-y-4 p-4">
+          {completionPhotos.length > 0 && (
+            <div className="space-y-2 border-b border-line pb-3.5">
+              <p className="text-xs font-extrabold text-ink">
+                Foto Hasil Kerja ({completionPhotos.length})
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                {completionPhotos.map((p) => (
+                  <div
+                    key={p.id}
+                    className="overflow-hidden rounded-xl border border-line bg-page"
+                  >
+                    <img
+                      src={p.signedUrl}
+                      alt={p.keterangan || 'Foto hasil kerja'}
+                      className="h-28 w-full object-cover"
+                    />
+                    {p.keterangan && (
+                      <p className="truncate px-2 py-1 text-[10px] font-semibold text-muted">
+                        {p.keterangan}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="space-y-2.5">
             <div className="flex items-center gap-2">
               <Banknote className="h-4 w-4 text-ok" />
@@ -578,7 +613,7 @@ export const ClientOrderView: React.FC<ClientOrderViewProps> = ({
                 ) : (
                   <Check className="h-4 w-4" />
                 )}
-                <span>Saya Sudah Bayar Tunai ke Tukang</span>
+                <span>Konfirmasi Pembayaran Tunai</span>
               </button>
             )}
           </div>
@@ -669,9 +704,6 @@ export const ClientOrderView: React.FC<ClientOrderViewProps> = ({
           </button>
         </section>
       )}
-
-      {/* 5. Obrolan Pesanan Real-Time (messages + foto order-files) */}
-      <OrderChatBox orderId={order.id} userId={userId} />
     </div>
   );
 };

@@ -92,7 +92,7 @@ export const TukangQuoteForm: React.FC<TukangQuoteFormProps> = ({
 
   if (order.status === 'diterima') {
     return (
-      <div className="space-y-2 border-t border-line pt-3">
+      <div className="space-y-2">
         {errMsg && (
           <p className="rounded-lg bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-danger">
             {errMsg}
@@ -126,10 +126,7 @@ export const TukangQuoteForm: React.FC<TukangQuoteFormProps> = ({
   if (order.status !== 'survei') return null;
 
   return (
-    <form
-      onSubmit={handleSubmitQuote}
-      className="space-y-3 border-t border-line pt-3"
-    >
+    <form onSubmit={handleSubmitQuote} className="space-y-3">
       <p className="text-xs font-extrabold text-brand">
         Buat Penawaran Hasil Survei
       </p>

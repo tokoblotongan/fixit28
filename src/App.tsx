@@ -20,6 +20,10 @@ export function App() {
   const [clientDraft, setClientDraft] = useState<ClientOrderDraft | null>(null);
   const [activeOrder, setActiveOrder] = useState<OrderRow | null>(null);
   const [tukangTab, setTukangTab] = useState<'pesanan' | 'profil'>('pesanan');
+  const [passwordRecovery, setPasswordRecovery] = useState(() =>
+    typeof window !== 'undefined' &&
+    window.location.hash.includes('type=recovery')
+  );
 
   const loadProfile = useCallback(async (uid: string) => {
     setLoading(true);
@@ -47,9 +51,17 @@ export function App() {
           .maybeSingle();
         if (ord) {
           const row = ord as OrderRow;
-          const isRestorable =
-            !['dibatalkan', 'ditolak', 'kedaluwarsa'].includes(row.status) &&
-            (row.status !== 'selesai' || !row.klien_bayar);
+          let isRestorable = !['dibatalkan', 'ditolak', 'kedaluwarsa'].includes(
+            row.status
+          );
+          if (isRestorable && row.status === 'selesai' && row.klien_bayar) {
+            const { data: rev } = await supabase
+              .from('reviews')
+              .select('id')
+              .eq('order_id', row.id)
+              .maybeSingle();
+            isRestorable = !rev;
+          }
           if (isRestorable) setActiveOrder(row);
         }
       }
@@ -69,7 +81,10 @@ export function App() {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setPasswordRecovery(true);
+      }
       const uid = session?.user.id ?? null;
       setUserId(uid);
       if (uid) void loadProfile(uid);
@@ -77,6 +92,7 @@ export function App() {
         setProfile(null);
         setClientDraft(null);
         setActiveOrder(null);
+        setPasswordRecovery(false);
         setLoading(false);
       }
     });
@@ -96,6 +112,21 @@ export function App() {
       <div className="flex min-h-screen items-center justify-center bg-page px-4 text-ink">
         <p className="text-sm font-semibold text-muted">Memuat akun...</p>
       </div>
+    );
+  }
+
+  if (passwordRecovery) {
+    return (
+      <AuthScreen
+        initialMode="reset"
+        onRecoveryComplete={() => {
+          setPasswordRecovery(false);
+          if (typeof window !== 'undefined' && window.location.hash) {
+            window.history.replaceState(null, '', window.location.pathname);
+          }
+          if (userId) void loadProfile(userId);
+        }}
+      />
     );
   }
 

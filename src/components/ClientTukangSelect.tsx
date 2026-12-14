@@ -7,6 +7,7 @@ import {
   RefreshCw,
   Star,
   UserCheck,
+  XCircle,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
@@ -15,6 +16,7 @@ import {
   buatPesanan,
   cariTukang,
   supabase,
+  ubahStatusOrder,
 } from '../lib/supabase';
 import type { CariTukangResult, OrderRow } from '../types/db';
 import type { ClientOrderDraft } from './ClientOrderForm';
@@ -49,6 +51,8 @@ export const ClientTukangSelect: React.FC<ClientTukangSelectProps> = ({
   const [loading, setLoading] = useState(true);
   const [submittingId, setSubmittingId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
+  const [canceling, setCanceling] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const fetchTukang = useCallback(async () => {
@@ -85,6 +89,10 @@ export const ClientTukangSelect: React.FC<ClientTukangSelectProps> = ({
   }, [activeOrder, fetchTukang]);
 
   useEffect(() => {
+    setConfirmingCancel(false);
+  }, [activeOrder?.id, activeOrder?.status]);
+
+  useEffect(() => {
     if (!activeOrder || activeOrder.status !== 'menunggu') return;
     const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
     const channel = supabase
@@ -97,7 +105,10 @@ export const ClientTukangSelect: React.FC<ClientTukangSelectProps> = ({
           table: 'orders',
           filter: `id=eq.${activeOrder.id}`,
         },
-        (payload) => onOrderUpdated(payload.new as OrderRow)
+        (payload) => {
+          const updated = payload.new as OrderRow;
+          onOrderUpdated(updated.status === 'dibatalkan' ? null : updated);
+        }
       )
       .subscribe();
 
@@ -106,6 +117,24 @@ export const ClientTukangSelect: React.FC<ClientTukangSelectProps> = ({
       void supabase.removeChannel(channel);
     };
   }, [activeOrder, onOrderUpdated]);
+
+  const handleCancelWaitingOrder = async () => {
+    if (!activeOrder || canceling) return;
+    setCanceling(true);
+    setErrorMsg(null);
+    try {
+      await ubahStatusOrder(activeOrder.id, 'dibatalkan');
+      setConfirmingCancel(false);
+      onOrderUpdated(null);
+    } catch (err: unknown) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Gagal membatalkan pesanan.'
+      );
+      setConfirmingCancel(false);
+    } finally {
+      setCanceling(false);
+    }
+  };
 
   const handlePilihTukang = async (tukang: CariTukangResult) => {
     setSubmittingId(tukang.id);
@@ -211,6 +240,52 @@ export const ClientTukangSelect: React.FC<ClientTukangSelectProps> = ({
                 Alamat lengkap & nomor HP Anda baru terbuka setelah tukang
                 menerima pesanan ini.
               </p>
+
+              {errorMsg && (
+                <p className="rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-danger">
+                  {errorMsg}
+                </p>
+              )}
+
+              <div className="border-t border-line pt-3">
+                {!confirmingCancel ? (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmingCancel(true)}
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-danger hover:underline"
+                  >
+                    <XCircle className="h-4 w-4" />
+                    <span>Batalkan pesanan</span>
+                  </button>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-red-50 p-3 text-xs">
+                    <span className="font-semibold text-danger">
+                      Yakin batalkan pesanan ini?
+                    </span>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        disabled={canceling}
+                        onClick={() => setConfirmingCancel(false)}
+                        className="rounded-lg border border-line bg-white px-3 py-1.5 font-bold text-ink"
+                      >
+                        Tidak
+                      </button>
+                      <button
+                        type="button"
+                        disabled={canceling}
+                        onClick={() => void handleCancelWaitingOrder()}
+                        className="inline-flex items-center gap-1 rounded-lg bg-danger px-3 py-1.5 font-bold text-white"
+                      >
+                        {canceling && (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        )}
+                        <span>{canceling ? 'Membatalkan...' : 'Ya, Batalkan'}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
             </>
           )}
         </div>

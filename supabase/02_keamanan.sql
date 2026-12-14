@@ -22,7 +22,7 @@ $$;
 create or replace function public.guard_profile_update()
 returns trigger language plpgsql security definer set search_path = '' as $$
 begin
-  if not public.is_admin() and new.role is distinct from old.role then
+  if auth.uid() is not null and not public.is_admin() and new.role is distinct from old.role then
     raise exception 'Role tidak boleh diubah sendiri';
   end if;
   return new;
@@ -36,7 +36,7 @@ create trigger trg_guard_profile before update on public.profiles
 create or replace function public.guard_tukang_update()
 returns trigger language plpgsql security definer set search_path = '' as $$
 begin
-  if not public.is_admin() and new.disetujui is distinct from old.disetujui then
+  if auth.uid() is not null and not public.is_admin() and new.disetujui is distinct from old.disetujui then
     raise exception 'Status persetujuan hanya bisa diubah admin';
   end if;
   new.updated_at := now();
@@ -92,6 +92,7 @@ create policy "profile_private_update_self" on public.profile_private for update
 -- 4. RLS: tukang (Koordinat lat/lng HANYA terbaca pemilik & admin; klien pakai RPC cari_tukang)
 create policy "tukang_select_own_or_admin" on public.tukang for select using (id = auth.uid() or public.is_admin());
 create policy "tukang_update_self" on public.tukang for update using (id = auth.uid()) with check (id = auth.uid());
+create policy "tukang_update_admin" on public.tukang for update using (public.is_admin()) with check (public.is_admin());
 
 -- 5. RLS: orders & order_private
 create policy "orders_select" on public.orders for select using (

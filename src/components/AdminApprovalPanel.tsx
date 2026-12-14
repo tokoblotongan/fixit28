@@ -1,4 +1,5 @@
 import {
+  AlertCircle,
   Check,
   CheckCircle2,
   Clock,
@@ -86,19 +87,47 @@ export const AdminApprovalPanel: React.FC = () => {
       ? { disetujui: true }
       : { disetujui: false, siap: false };
 
-    const { error } = await supabase
-      .from('tukang')
-      .update(payload)
-      .eq('id', id);
+    try {
+      const { data, error } = await supabase
+        .from('tukang')
+        .update(payload)
+        .eq('id', id)
+        .select('id, disetujui, siap, updated_at')
+        .maybeSingle();
 
-    if (error) {
-      setErrorMsg(error.message);
-    } else {
+      if (error) {
+        setErrorMsg(`Gagal memperbarui status tukang: ${error.message}`);
+        return;
+      }
+
+      if (!data) {
+        setErrorMsg(
+          'Perubahan tidak tersimpan di database (0 baris diperbarui). Pastikan akun memiliki role admin dan policy UPDATE tabel tukang sudah aktif.'
+        );
+        return;
+      }
+
       setList((prev) =>
-        prev.map((item) => (item.id === id ? { ...item, ...payload } : item))
+        prev.map((item) =>
+          item.id === id
+            ? {
+                ...item,
+                disetujui: data.disetujui,
+                siap: data.siap,
+                updated_at: data.updated_at,
+              }
+            : item
+        )
       );
+    } catch (err: unknown) {
+      setErrorMsg(
+        err instanceof Error
+          ? `Gagal memperbarui status tukang: ${err.message}`
+          : 'Terjadi kesalahan saat menyimpan persetujuan tukang.'
+      );
+    } finally {
+      setBusyId(null);
     }
-    setBusyId(null);
   };
 
   const shown =
@@ -146,9 +175,13 @@ export const AdminApprovalPanel: React.FC = () => {
       </div>
 
       {errorMsg && (
-        <p className="rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-danger">
-          {errorMsg}
-        </p>
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-xs font-semibold text-danger"
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{errorMsg}</span>
+        </div>
       )}
 
       {!loading && shown.length === 0 ? (

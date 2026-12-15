@@ -1,0 +1,1158 @@
+
+
+
+### Langkah 2: File Frontend Modular `src/admin/`
+
+#### 1. `src/admin/adminTypes.ts`
+```ts
+export type AdminRoute = 'ringkasan' | 'pesanan' | 'tukang';
+
+export type OrderFilterStatus =
+  | 'semua'
+  | 'aktif'
+  | 'menuju_survei'
+  | 'selesai'
+  | 'dibatalkan';
+
+export interface AdminRingkasan {
+  pesanan_hari_ini: number;
+  pesanan_bulan_ini: number;
+  pesanan_semua: number;
+  selesai: number;
+  dibatalkan: number;
+  tingkat_batal_persen: number;
+  perputaran_tunai: number;
+  biaya_kunjungan_total: number;
+  biaya_kunjungan_belum_diterima: number;
+  tukang_aktif: number;
+  tukang_menunggu: number;
+}
+
+export interface AdminPesananRow {
+  id: string;
+  kode: string;
+  status: string;
+  darurat: boolean;
+  layanan: string;
+  klien_nama: string;
+  tukang_nama: string;
+  total_jasa: number;
+  biaya_kunjungan: number;
+  kunjungan_diterima: boolean;
+  created_at: string;
+  updated_at: string;
+  total_baris: number;
+}
+
+export interface AdminQuoteItemDetail {
+  id: string;
+  nama_item: string;
+  jumlah: number;
+  satuan: string | null;
+  perkiraan_harga: number;
+}
+
+export interface AdminQuoteDetail {
+  id: string;
+  status: string;
+  harga_jasa: number;
+  sumber_material: string;
+  catatan: string | null;
+  created_at: string;
+  items: AdminQuoteItemDetail[];
+}
+
+export interface AdminMessageDetail {
+  id: string;
+  sender_id: string;
+  isi: string;
+  created_at: string;
+}
+
+export interface AdminOrderDetail {
+  id: string;
+  kode: string;
+  status: string;
+  darurat: boolean;
+  layanan: string;
+  keluhan: string | null;
+  klien_nama: string;
+  tukang_nama: string;
+  biaya_kunjungan: number;
+  kunjungan_diterima: boolean;
+  created_at: string;
+  enroute_at: string | null;
+  paid_at: string | null;
+  quotes: AdminQuoteDetail[];
+  messages: AdminMessageDetail[];
+}
+```
+
+#### 2. `src/admin/lib/format.ts`
+```ts
+const rupiahFormatter = new Intl.NumberFormat('id-ID', {
+  style: 'currency',
+  currency: 'IDR',
+  maximumFractionDigits: 0,
+});
+
+const dateTimeFormatter = new Intl.DateTimeFormat('id-ID', {
+  timeZone: 'Asia/Jakarta',
+  day: '2-digit',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+
+export function formatRupiah(nominal: number | null | undefined): string {
+  const safe = typeof nominal === 'number' && Number.isFinite(nominal) ? nominal : 0;
+  return rupiahFormatter.format(safe);
+}
+
+export function formatTanggalWib(isoString: string | null | undefined): string {
+  if (!isoString) return '-';
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return '-';
+  return `${dateTimeFormatter.format(date)} WIB`;
+}
+
+export function formatKodePesanan(orderId: string): string {
+  return `#FX28-${orderId.slice(0, 6).toUpperCase()}`;
+}
+```
+
+#### 3. `src/admin/hooks/useAdminRpc.ts`
+```ts
+import { useCallback, useState } from 'react';
+import { supabase } from '../../lib/supabase';
+
+interface UseAdminRpcResult<TData, TParams extends Record<string, unknown> | undefined = undefined> {
+  data: TData | null;
+  loading: boolean;
+  error: string | null;
+  execute: (params?: TParams) => Promise<TData | null>;
+}
+
+export function useAdminRpc<
+  TData,
+  TParams extends Record<string, unknown> | undefined = undefined
+>(rpcName: string): UseAdminRpcResult<TData, TParams> {
+  const [data, setData] = useState<TData | null>(null);
+  const [loading, setLoading] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const execute = useCallback(
+    async (params?: TParams): Promise<TData | null> => {
+      setLoading(true);
+      setError(null);
+      try {
+        const { data: rpcData, error: rpcError } = params
+          ? await supabase.rpc(rpcName, params)
+          : await supabase.rpc(rpcName);
+
+        if (rpcError) {
+          throw new Error(rpcError.message || 'Gagal memuat data dari server.');
+        }
+
+        const typed = rpcData as TData;
+        setData(typed);
+        return typed;
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : 'Terjadi kesalahan saat menghubungi server.';
+        setError(message);
+        return null;
+      } finally {
+        setLoading(false);
+      }
+    },
+    [rpcName]
+  );
+
+  return { data, loading, error, execute };
+}
+```
+
+#### 4. `src/admin/components/StatusBadge.tsx`
+```tsx
+import React from 'react';
+
+interface StatusBadgeProps {
+  status: string;
+}
+
+const STATUS_META: Record<string, { label: string; className: string }> = {
+  menunggu: {
+    label: 'Menunggu',
+    className: 'bg-slate-100 text-slate-700 border-slate-200',
+  },
+  diterima: {
+    label: 'Diterima',
+    className: 'bg-blue-50 text-blue-700 border-blue-200',
+  },
+  menuju_lokasi: {
+    label: 'Menuju Lokasi',
+    className: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+  },
+  survei: {
+    label: 'Survei',
+    className: 'bg-amber-50 text-amber-800 border-amber-200',
+  },
+  menunggu_persetujuan: {
+    label: 'Menunggu ACC',
+    className: 'bg-orange-50 text-orange-700 border-orange-200',
+  },
+  disetujui: {
+    label: 'Disetujui',
+    className: 'bg-cyan-50 text-cyan-800 border-cyan-200',
+  },
+  dikerjakan: {
+    label: 'Dikerjakan',
+    className: 'bg-purple-50 text-purple-700 border-purple-200',
+  },
+  selesai: {
+    label: 'Selesai',
+    className: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  },
+  dibatalkan: {
+    label: 'Dibatalkan',
+    className: 'bg-rose-50 text-rose-700 border-rose-200',
+  },
+};
+
+export const StatusBadge: React.FC<StatusBadgeProps> = ({ status }) => {
+  const key = status.toLowerCase();
+  const meta = STATUS_META[key] ?? {
+    label: status,
+    className: 'bg-slate-100 text-slate-700 border-slate-200',
+  };
+
+  return (
+    <span
+      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${meta.className}`}
+    >
+      {meta.label}
+    </span>
+  );
+};
+```
+
+#### 5. `src/admin/components/DataTable.tsx`
+```tsx
+import React, { useMemo, useState } from 'react';
+
+export interface DataTableColumn<T> {
+  key: string;
+  header: string;
+  align?: 'left' | 'right' | 'center';
+  sortValue?: (row: T) => string | number;
+  render: (row: T) => React.ReactNode;
+}
+
+interface DataTableProps<T> {
+  columns: DataTableColumn<T>[];
+  rows: T[];
+  rowKey: (row: T) => string;
+  loading: boolean;
+  emptyText: string;
+  onRowClick?: (row: T) => void;
+  totalRows: number;
+  page: number;
+  pageSize: number;
+  onPageChange: (nextPage: number) => void;
+}
+
+export function DataTable<T>({
+  columns,
+  rows,
+  rowKey,
+  loading,
+  emptyText,
+  onRowClick,
+  totalRows,
+  page,
+  pageSize,
+  onPageChange,
+}: DataTableProps<T>): React.ReactElement {
+  const [sortKey, setSortKey] = useState<string | null>(null);
+  const [sortAsc, setSortAsc] = useState<boolean>(true);
+
+  const sortedRows = useMemo(() => {
+    if (!sortKey) return rows;
+    const col = columns.find((c) => c.key === sortKey);
+    if (!col || !col.sortValue) return rows;
+    const getVal = col.sortValue;
+    return [...rows].sort((a, b) => {
+      const va = getVal(a);
+      const vb = getVal(b);
+      if (typeof va === 'number' && typeof vb === 'number') {
+        return sortAsc ? va - vb : vb - va;
+      }
+      return sortAsc
+        ? String(va).localeCompare(String(vb), 'id-ID')
+        : String(vb).localeCompare(String(va), 'id-ID');
+    });
+  }, [rows, columns, sortKey, sortAsc]);
+
+  const totalPages = Math.max(1, Math.ceil(totalRows / pageSize));
+
+  const handleHeaderClick = (col: DataTableColumn<T>) => {
+    if (!col.sortValue) return;
+    if (sortKey === col.key) {
+      setSortAsc((prev) => !prev);
+    } else {
+      setSortKey(col.key);
+      setSortAsc(true);
+    }
+  };
+
+  return (
+    <div className="bg-white border border-[#E1E8F5] rounded-2xl overflow-hidden shadow-sm">
+      <div className="overflow-x-auto">
+        <table className="w-full text-left border-collapse">
+          <thead>
+            <tr className="bg-[#F8FAFC] border-b border-[#E1E8F5] text-xs font-bold uppercase tracking-wider text-[#5B6B8C]">
+              {columns.map((col) => {
+                const alignClass =
+                  col.align === 'right'
+                    ? 'text-right'
+                    : col.align === 'center'
+                    ? 'text-center'
+                    : 'text-left';
+                const isSortable = Boolean(col.sortValue);
+                return (
+                  <th
+                    key={col.key}
+                    onClick={() => handleHeaderClick(col)}
+                    className={`py-3.5 px-4 select-none ${alignClass} ${
+                      isSortable ? 'cursor-pointer hover:text-[#12213F]' : ''
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1">
+                      {col.header}
+                      {isSortable && sortKey === col.key && (
+                        <span>{sortAsc ? '↑' : '↓'}</span>
+                      )}
+                    </span>
+                  </th>
+                );
+              })}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[#E1E8F5] text-sm text-[#12213F]">
+            {loading ? (
+              <tr>
+                <td colSpan={columns.length} className="py-10 px-4 text-center text-[#5B6B8C]">
+                  Memuat data tabel...
+                </td>
+              </tr>
+            ) : sortedRows.length === 0 ? (
+              <tr>
+                <td colSpan={columns.length} className="py-10 px-4 text-center text-[#5B6B8C]">
+                  {emptyText}
+                </td>
+              </tr>
+            ) : (
+              sortedRows.map((row) => (
+                <tr
+                  key={rowKey(row)}
+                  onClick={() => onRowClick?.(row)}
+                  className={`transition-colors ${
+                    onRowClick ? 'cursor-pointer hover:bg-blue-50/50' : ''
+                  }`}
+                >
+                  {columns.map((col) => {
+                    const alignClass =
+                      col.align === 'right'
+                        ? 'text-right'
+                        : col.align === 'center'
+                        ? 'text-center'
+                        : 'text-left';
+                    return (
+                      <td key={col.key} className={`py-3.5 px-4 ${alignClass}`}>
+                        {col.render(row)}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-[#F8FAFC] border-t border-[#E1E8F5] text-xs text-[#5B6B8C]">
+        <div>
+          Menampilkan halaman <strong className="text-[#12213F]">{page}</strong> dari{' '}
+          <strong className="text-[#12213F]">{totalPages}</strong> ({totalRows} total data)
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={loading || page <= 1}
+            onClick={() => onPageChange(page - 1)}
+            className="btn-secondary px-3 py-1.5 text-xs disabled:opacity-50"
+          >
+            ← Sebelumnya
+          </button>
+          <button
+            type="button"
+            disabled={loading || page >= totalPages}
+            onClick={() => onPageChange(page + 1)}
+            className="btn-secondary px-3 py-1.5 text-xs disabled:opacity-50"
+          >
+            Berikutnya →
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+```
+
+#### 6. `src/admin/pages/DashboardPage.tsx`
+```tsx
+import React, { useEffect } from 'react';
+import { AdminRingkasan } from '../adminTypes';
+import { useAdminRpc } from '../hooks/useAdminRpc';
+import { formatRupiah } from '../lib/format';
+
+export const DashboardPage: React.FC = () => {
+  const { data, loading, error, execute } = useAdminRpc<AdminRingkasan>('admin_ringkasan');
+
+  useEffect(() => {
+    void execute();
+    const intervalId = window.setInterval(() => {
+      void execute();
+    }, 30_000);
+
+    return () => {
+      window.clearInterval(intervalId);
+    };
+  }, [execute]);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-[#12213F]">Ringkasan Operasional</h1>
+          <p className="text-sm text-[#5B6B8C]">
+            Pantauan langsung Fixit28 Salatiga (diperbarui otomatis tiap 30 detik).
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => void execute()}
+          disabled={loading}
+          className="btn-secondary px-4 py-2 text-sm font-semibold disabled:opacity-60"
+        >
+          {loading ? 'Memuat...' : 'Muat ulang'}
+        </button>
+      </div>
+
+      {error && (
+        <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm">
+          Gagal memuat ringkasan: {error}
+        </div>
+      )}
+
+      {!data && loading ? (
+        <div className="card p-8 text-center text-[#5B6B8C] text-sm">
+          Mengambil statistik operasional...
+        </div>
+      ) : !data ? (
+        <div className="card p-8 text-center text-[#5B6B8C] text-sm">
+          Data ringkasan belum tersedia. Klik Muat ulang untuk mencoba lagi.
+        </div>
+      ) : (
+        <>
+          {/* Baris 1: Volume Pesanan */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="card p-5 border border-[#E1E8F5]">
+              <p className="text-xs font-semibold uppercase tracking-wide text-[#5B6B8C]">
+                Pesanan Hari Ini
+              </p>
+              <p className="mt-2 text-3xl font-extrabold text-[#12213F]">
+                {data.pesanan_hari_ini}
+              </p>
+              <p className="mt-1 text-xs text-[#5B6B8C]">Zona waktu Asia/Jakarta</p>
+            </div>
+
+            <div className="card p-5 border border-[#E1E8F5]">
+              <p className="text-xs font-semibold uppercase tracking-wide text-[#5B6B8C]">
+                Pesanan Bulan Ini
+              </p>
+              <p className="mt-2 text-3xl font-extrabold text-[#1A56DB]">
+                {data.pesanan_bulan_ini}
+              </p>
+              <p className="mt-1 text-xs text-[#5B6B8C]">Total semua waktu: {data.pesanan_semua}</p>
+            </div>
+
+            <div className="card p-5 border border-[#E1E8F5]">
+              <p className="text-xs font-semibold uppercase tracking-wide text-[#5B6B8C]">
+                Pesanan Selesai
+              </p>
+              <p className="mt-2 text-3xl font-extrabold text-emerald-600">{data.selesai}</p>
+              <p className="mt-1 text-xs text-[#5B6B8C]">Transaksi tuntas</p>
+            </div>
+
+            <div className="card p-5 border border-[#E1E8F5]">
+              <p className="text-xs font-semibold uppercase tracking-wide text-[#5B6B8C]">
+                Dibatalkan & Tingkat Batal
+              </p>
+              <div className="mt-2 flex items-baseline gap-2">
+                <span className="text-3xl font-extrabold text-rose-600">{data.dibatalkan}</span>
+                <span className="text-sm font-semibold text-[#5B6B8C]">
+                  ({data.tingkat_batal_persen}%)
+                </span>
+              </div>
+              <p className="mt-1 text-xs text-[#5B6B8C]">Dari pesanan yang sudah direspons</p>
+            </div>
+          </div>
+
+          {/* Baris 2: Perputaran Keuangan & Mitra Tukang */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="card p-5 border border-[#E1E8F5]">
+              <p className="text-xs font-semibold uppercase tracking-wide text-[#5B6B8C]">
+                Perputaran Tunai Selesai
+              </p>
+              <p className="mt-2 text-2xl font-extrabold text-[#12213F]">
+                {formatRupiah(data.perputaran_tunai)}
+              </p>
+              <p className="mt-1 text-xs text-[#5B6B8C]">
+                Jasa disetujui + material titip tukang
+              </p>
+            </div>
+
+            <div className="card p-5 border border-[#E1E8F5]">
+              <p className="text-xs font-semibold uppercase tracking-wide text-[#5B6B8C]">
+                Biaya Kunjungan Batal (Lunas)
+              </p>
+              <p className="mt-2 text-2xl font-extrabold text-[#12213F]">
+                {formatRupiah(data.biaya_kunjungan_total)}
+              </p>
+              <p className="mt-1 text-xs text-amber-700 font-medium">
+                Belum dikonfirmasi terima: {formatRupiah(data.biaya_kunjungan_belum_diterima)}
+              </p>
+            </div>
+
+            <div className="card p-5 border border-[#E1E8F5]">
+              <p className="text-xs font-semibold uppercase tracking-wide text-[#5B6B8C]">
+                Mitra Tukang Salatiga
+              </p>
+              <div className="mt-2 flex items-baseline gap-4">
+                <div>
+                  <span className="text-2xl font-extrabold text-[#1A56DB]">{data.tukang_aktif}</span>
+                  <span className="ml-1.5 text-xs text-[#5B6B8C]">Aktif</span>
+                </div>
+                <div className="h-5 w-px bg-[#E1E8F5]" />
+                <div>
+                  <span className="text-2xl font-extrabold text-amber-600">
+                    {data.tukang_menunggu}
+                  </span>
+                  <span className="ml-1.5 text-xs text-[#5B6B8C]">Menunggu Persetujuan</span>
+                </div>
+              </div>
+              <p className="mt-1 text-xs text-[#5B6B8C]">
+                Kelola persetujuan di tab Tukang
+              </p>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+};
+```
+
+#### 7. `src/admin/pages/PesananPage.tsx`
+```tsx
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { supabase } from '../../lib/supabase';
+import {
+  AdminMessageDetail,
+  AdminOrderDetail,
+  AdminPesananRow,
+  AdminQuoteDetail,
+  AdminQuoteItemDetail,
+  OrderFilterStatus,
+} from '../adminTypes';
+import { DataTable, DataTableColumn } from '../components/DataTable';
+import { StatusBadge } from '../components/StatusBadge';
+import { useAdminRpc } from '../hooks/useAdminRpc';
+import { formatKodePesanan, formatRupiah, formatTanggalWib } from '../lib/format';
+
+const FILTER_TABS: { id: OrderFilterStatus; label: string }[] = [
+  { id: 'semua', label: 'Semua' },
+  { id: 'aktif', label: 'Aktif' },
+  { id: 'menuju_survei', label: 'Menuju / Survei' },
+  { id: 'selesai', label: 'Selesai' },
+  { id: 'dibatalkan', label: 'Dibatalkan' },
+];
+
+const PAGE_SIZE = 20;
+
+export const PesananPage: React.FC = () => {
+  const [statusFilter, setStatusFilter] = useState<OrderFilterStatus>('semua');
+  const [searchInput, setSearchInput] = useState<string>('');
+  const [debouncedSearch, setDebouncedSearch] = useState<string>('');
+  const [page, setPage] = useState<number>(1);
+
+  const [selectedOrder, setSelectedOrder] = useState<AdminOrderDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState<boolean>(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
+
+  const { data, loading, error, execute } = useAdminRpc<
+    AdminPesananRow[],
+    { p_status: string; p_cari: string | null; p_limit: number; p_offset: number }
+  >('admin_daftar_pesanan');
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+      setPage(1);
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
+
+  const fetchOrders = useCallback(() => {
+    void execute({
+      p_status: statusFilter,
+      p_cari: debouncedSearch.length > 0 ? debouncedSearch : null,
+      p_limit: PAGE_SIZE,
+      p_offset: (page - 1) * PAGE_SIZE,
+    });
+  }, [execute, statusFilter, debouncedSearch, page]);
+
+  useEffect(() => {
+    fetchOrders();
+  }, [fetchOrders]);
+
+  const handleOpenDetail = async (row: AdminPesananRow) => {
+    setDetailLoading(true);
+    setDetailError(null);
+    setSelectedOrder({
+      id: row.id,
+      kode: row.kode,
+      status: row.status,
+      darurat: row.darurat,
+      layanan: row.layanan,
+      keluhan: null,
+      klien_nama: row.klien_nama,
+      tukang_nama: row.tukang_nama,
+      biaya_kunjungan: row.biaya_kunjungan,
+      kunjungan_diterima: row.kunjungan_diterima,
+      created_at: row.created_at,
+      enroute_at: null,
+      paid_at: null,
+      quotes: [],
+      messages: [],
+    });
+
+    try {
+      const [orderRes, quotesRes, messagesRes] = await Promise.all([
+        supabase
+          .from('orders')
+          .select('id, keluhan, enroute_at, paid_at')
+          .eq('id', row.id)
+          .single(),
+        supabase
+          .from('quotes')
+          .select(
+            'id, status, harga_jasa, sumber_material, catatan, created_at, quote_items(id, nama_item, jumlah, satuan, perkiraan_harga)'
+          )
+          .eq('order_id', row.id)
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('messages')
+          .select('id, sender_id, isi, created_at')
+          .eq('order_id', row.id)
+          .order('created_at', { ascending: true }),
+      ]);
+
+      if (orderRes.error) throw new Error(orderRes.error.message);
+      if (quotesRes.error) throw new Error(quotesRes.error.message);
+      if (messagesRes.error) throw new Error(messagesRes.error.message);
+
+      const rawQuotes = (quotesRes.data ?? []) as Array<{
+        id: string;
+        status: string;
+        harga_jasa: number;
+        sumber_material: string;
+        catatan: string | null;
+        created_at: string;
+        quote_items: AdminQuoteItemDetail[] | null;
+      }>;
+
+      const parsedQuotes: AdminQuoteDetail[] = rawQuotes.map((q) => ({
+        id: q.id,
+        status: q.status,
+        harga_jasa: Number(q.harga_jasa ?? 0),
+        sumber_material: q.sumber_material,
+        catatan: q.catatan,
+        created_at: q.created_at,
+        items: (q.quote_items ?? []).map((it) => ({
+          id: it.id,
+          nama_item: it.nama_item,
+          jumlah: Number(it.jumlah ?? 0),
+          satuan: it.satuan,
+          perkiraan_harga: Number(it.perkiraan_harga ?? 0),
+        })),
+      }));
+
+      const parsedMessages: AdminMessageDetail[] = ((messagesRes.data ?? []) as AdminMessageDetail[]).map(
+        (m) => ({
+          id: m.id,
+          sender_id: m.sender_id,
+          isi: m.isi,
+          created_at: m.created_at,
+        })
+      );
+
+      setSelectedOrder((prev) =>
+        prev
+          ? {
+              ...prev,
+              kode: formatKodePesanan(row.id),
+              keluhan: (orderRes.data?.keluhan as string | null) ?? null,
+              enroute_at: (orderRes.data?.enroute_at as string | null) ?? null,
+              paid_at: (orderRes.data?.paid_at as string | null) ?? null,
+              quotes: parsedQuotes,
+              messages: parsedMessages,
+            }
+          : null
+      );
+    } catch (err) {
+      setDetailError(
+        err instanceof Error ? err.message : 'Gagal memuat rincian pesanan.'
+      );
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
+  const columns: DataTableColumn<AdminPesananRow>[] = useMemo(
+    () => [
+      {
+        key: 'kode',
+        header: 'Kode',
+        sortValue: (r) => r.kode,
+        render: (r) => (
+          <div>
+            <span className="font-mono font-bold text-[#1A56DB]">#{r.kode}</span>
+            {r.darurat && (
+              <span className="ml-1.5 px-1.5 py-0.5 text-[10px] font-bold uppercase rounded bg-amber-100 text-amber-800">
+                Darurat
+              </span>
+            )}
+          </div>
+        ),
+      },
+      {
+        key: 'status',
+        header: 'Status',
+        sortValue: (r) => r.status,
+        render: (r) => <StatusBadge status={r.status} />,
+      },
+      {
+        key: 'layanan',
+        header: 'Layanan',
+        sortValue: (r) => r.layanan,
+        render: (r) => <span className="font-medium">{r.layanan}</span>,
+      },
+      {
+        key: 'klien_nama',
+        header: 'Klien',
+        sortValue: (r) => r.klien_nama,
+        render: (r) => <span>{r.klien_nama}</span>,
+      },
+      {
+        key: 'tukang_nama',
+        header: 'Mitra Tukang',
+        sortValue: (r) => r.tukang_nama,
+        render: (r) => <span className="text-[#5B6B8C]">{r.tukang_nama}</span>,
+      },
+      {
+        key: 'nominal',
+        header: 'Nominal',
+        align: 'right',
+        sortValue: (r) => (r.status === 'dibatalkan' ? r.biaya_kunjungan : r.total_jasa),
+        render: (r) => {
+          if (r.status === 'dibatalkan' && r.biaya_kunjungan > 0) {
+            return (
+              <div className="text-right">
+                <div className="font-semibold text-rose-700">
+                  {formatRupiah(r.biaya_kunjungan)}
+                </div>
+                <div className="text-[11px] text-[#5B6B8C]">
+                  {r.kunjungan_diterima ? 'Kunjungan Lunas' : 'Menunggu Terima'}
+                </div>
+              </div>
+            );
+          }
+          return (
+            <span className="font-semibold">
+              {r.total_jasa > 0 ? formatRupiah(r.total_jasa) : '-'}
+            </span>
+          );
+        },
+      },
+      {
+        key: 'created_at',
+        header: 'Waktu Buat',
+        sortValue: (r) => new Date(r.created_at).getTime(),
+        render: (r) => (
+          <span className="text-xs text-[#5B6B8C] whitespace-nowrap">
+            {formatTanggalWib(r.created_at)}
+          </span>
+        ),
+      },
+    ],
+    []
+  );
+
+  const rows = data ?? [];
+  const totalRows = rows.length > 0 ? Number(rows[0].total_baris ?? rows.length) : 0;
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-[#12213F]">Monitor Pesanan</h1>
+          <p className="text-sm text-[#5B6B8C]">
+            Klik baris pesanan untuk melihat penawaran dan riwayat obrolan (mode baca).
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={fetchOrders}
+          disabled={loading}
+          className="btn-secondary px-4 py-2 text-sm font-semibold disabled:opacity-60"
+        >
+          {loading ? 'Memuat...' : 'Muat ulang'}
+        </button>
+      </div>
+
+      {/* Filter & Pencarian */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-1.5 bg-white p-1.5 rounded-xl border border-[#E1E8F5]">
+          {FILTER_TABS.map((tab) => {
+            const active = statusFilter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setStatusFilter(tab.id);
+                  setPage(1);
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                  active
+                    ? 'bg-[#1A56DB] text-white'
+                    : 'text-[#5B6B8C] hover:text-[#12213F] hover:bg-slate-50'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="w-full sm:w-72">
+          <input
+            type="text"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Cari kode FX28, nama klien, tukang..."
+            className="input w-full text-sm"
+          />
+        </div>
+      </div>
+
+      {error && (
+        <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm">
+          Gagal memuat daftar pesanan: {error}
+        </div>
+      )}
+
+      <DataTable
+        columns={columns}
+        rows={rows}
+        rowKey={(r) => r.id}
+        loading={loading}
+        emptyText="Belum ada pesanan yang cocok dengan filter saat ini."
+        onRowClick={(row) => void handleOpenDetail(row)}
+        totalRows={totalRows}
+        page={page}
+        pageSize={PAGE_SIZE}
+        onPageChange={setPage}
+      />
+
+      {/* Panel Detail Baca-Saja */}
+      {selectedOrder && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-[1px]">
+          <div className="w-full max-w-xl bg-white h-full overflow-y-auto shadow-2xl border-l border-[#E1E8F5] p-6 space-y-6">
+            <div className="flex items-start justify-between gap-3 border-b border-[#E1E8F5] pb-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-lg font-extrabold text-[#1A56DB]">
+                    {selectedOrder.kode}
+                  </span>
+                  <StatusBadge status={selectedOrder.status} />
+                </div>
+                <p className="mt-1 text-sm font-semibold text-[#12213F]">
+                  {selectedOrder.layanan}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedOrder(null)}
+                className="btn-secondary px-3 py-1.5 text-xs font-semibold"
+              >
+                Tutup ✕
+              </button>
+            </div>
+
+            {detailError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+                {detailError}
+              </div>
+            )}
+
+            {/* Info Ringkas (Tanpa alamat/no HP lengkap demi privasi) */}
+            <div className="grid grid-cols-2 gap-3 bg-[#F8FAFC] p-4 rounded-xl border border-[#E1E8F5] text-xs">
+              <div>
+                <span className="text-[#5B6B8C]">Klien:</span>
+                <p className="font-semibold text-[#12213F] mt-0.5">{selectedOrder.klien_nama}</p>
+              </div>
+              <div>
+                <span className="text-[#5B6B8C]">Mitra Tukang:</span>
+                <p className="font-semibold text-[#12213F] mt-0.5">{selectedOrder.tukang_nama}</p>
+              </div>
+              <div>
+                <span className="text-[#5B6B8C]">Dibuat:</span>
+                <p className="font-medium text-[#12213F] mt-0.5">
+                  {formatTanggalWib(selectedOrder.created_at)}
+                </p>
+              </div>
+              <div>
+                <span className="text-[#5B6B8C]">Berangkat / Lunas:</span>
+                <p className="font-medium text-[#12213F] mt-0.5">
+                  {selectedOrder.paid_at
+                    ? `Lunas ${formatTanggalWib(selectedOrder.paid_at)}`
+                    : selectedOrder.enroute_at
+                    ? `Jalan ${formatTanggalWib(selectedOrder.enroute_at)}`
+                    : '-'}
+                </p>
+              </div>
+              {selectedOrder.keluhan && (
+                <div className="col-span-2 pt-2 border-t border-[#E1E8F5]">
+                  <span className="text-[#5B6B8C]">Keluhan:</span>
+                  <p className="text-[#12213F] mt-0.5">{selectedOrder.keluhan}</p>
+                </div>
+              )}
+            </div>
+
+            {/* Rincian Penawaran */}
+            <div className="space-y-2.5">
+              <h2 className="text-sm font-bold text-[#12213F]">Penawaran Survei</h2>
+              {detailLoading ? (
+                <p className="text-xs text-[#5B6B8C]">Memuat penawaran...</p>
+              ) : selectedOrder.quotes.length === 0 ? (
+                <p className="text-xs text-[#5B6B8C] bg-[#F8FAFC] p-3 rounded-xl border border-[#E1E8F5]">
+                  Belum ada penawaran pada pesanan ini.
+                </p>
+              ) : (
+                selectedOrder.quotes.map((q) => (
+                  <div
+                    key={q.id}
+                    className="p-3.5 rounded-xl border border-[#E1E8F5] bg-white space-y-2 text-xs"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-[#12213F]">
+                        Jasa: {formatRupiah(q.harga_jasa)}
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-slate-100 text-[#5B6B8C] font-semibold uppercase text-[10px]">
+                        {q.status}
+                      </span>
+                    </div>
+                    <p className="text-[#5B6B8C]">
+                      Material:{' '}
+                      <strong className="text-[#12213F]">
+                        {q.sumber_material === 'titip_tukang'
+                          ? 'Titip Beli Tukang'
+                          : 'Klien Beli Sendiri'}
+                      </strong>
+                    </p>
+                    {q.catatan && <p className="text-[#12213F]">Catatan: {q.catatan}</p>}
+                    {q.items.length > 0 && (
+                      <ul className="pt-1.5 border-t border-[#E1E8F5] space-y-1">
+                        {q.items.map((it) => (
+                          <li key={it.id} className="flex justify-between text-[#5B6B8C]">
+                            <span>
+                              {it.nama_item} ({it.jumlah} {it.satuan ?? 'pcs'})
+                            </span>
+                            <span className="font-medium text-[#12213F]">
+                              {formatRupiah(it.jumlah * it.perkiraan_harga)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* Riwayat Obrolan */}
+            <div className="space-y-2.5">
+              <h2 className="text-sm font-bold text-[#12213F]">Obrolan Pesanan</h2>
+              {detailLoading ? (
+                <p className="text-xs text-[#5B6B8C]">Memuat obrolan...</p>
+              ) : selectedOrder.messages.length === 0 ? (
+                <p className="text-xs text-[#5B6B8C] bg-[#F8FAFC] p-3 rounded-xl border border-[#E1E8F5]">
+                  Tidak ada pesan obrolan.
+                </p>
+              ) : (
+                <div className="space-y-2 max-h-64 overflow-y-auto p-3 rounded-xl bg-[#F8FAFC] border border-[#E1E8F5]">
+                  {selectedOrder.messages.map((m) => (
+                    <div key={m.id} className="p-2.5 rounded-lg bg-white border border-[#E1E8F5] text-xs">
+                      <div className="flex justify-between text-[10px] text-[#5B6B8C] mb-1">
+                        <span className="font-mono">{m.sender_id.slice(0, 8)}</span>
+                        <span>{formatTanggalWib(m.created_at)}</span>
+                      </div>
+                      <p className="text-[#12213F] whitespace-pre-wrap">{m.isi}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+```
+
+#### 8. `src/admin/AdminShell.tsx`
+```tsx
+import React, { useEffect, useState } from 'react';
+import { AdminApprovalPanel } from '../components/AdminApprovalPanel';
+import { AdminRoute } from './adminTypes';
+import { DashboardPage } from './pages/DashboardPage';
+import { PesananPage } from './pages/PesananPage';
+
+interface AdminShellProps {
+  adminName: string;
+  onLogout: () => Promise<void> | void;
+}
+
+function parseHashRoute(): AdminRoute {
+  const hash = window.location.hash.replace(/^#\/?/, '').toLowerCase();
+  if (hash === 'admin/pesanan') return 'pesanan';
+  if (hash === 'admin/tukang') return 'tukang';
+  return 'ringkasan';
+}
+
+const NAV_ITEMS: { id: AdminRoute; label: string; hash: string }[] = [
+  { id: 'ringkasan', label: 'Ringkasan', hash: '#/admin/ringkasan' },
+  { id: 'pesanan', label: 'Pesanan', hash: '#/admin/pesanan' },
+  { id: 'tukang', label: 'Tukang', hash: '#/admin/tukang' },
+];
+
+export const AdminShell: React.FC<AdminShellProps> = ({ adminName, onLogout }) => {
+  const [route, setRoute] = useState<AdminRoute>(parseHashRoute);
+
+  useEffect(() => {
+    if (!window.location.hash || !window.location.hash.startsWith('#/admin/')) {
+      window.location.hash = '#/admin/ringkasan';
+    }
+    const onHashChange = () => {
+      setRoute(parseHashRoute());
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  const navigateTo = (target: AdminRoute, hash: string) => {
+    window.location.hash = hash;
+    setRoute(target);
+  };
+
+  return (
+    <div className="min-h-screen bg-[#F4F7FC] text-[#12213F] flex flex-col md:flex-row">
+      {/* Sidebar Kiri */}
+      <aside className="w-full md:w-64 bg-white border-b md:border-b-0 md:border-r border-[#E1E8F5] flex flex-col shrink-0">
+        <div className="px-5 py-4 border-b border-[#E1E8F5] flex items-center justify-between md:justify-start gap-2.5">
+          <div className="w-8 h-8 rounded-lg bg-[#1A56DB] text-white font-extrabold flex items-center justify-center text-sm">
+            F28
+          </div>
+          <div>
+            <span className="font-extrabold text-base tracking-tight text-[#12213F]">
+              Fixit28
+            </span>
+            <span className="ml-1.5 px-2 py-0.5 text-[10px] font-bold uppercase rounded bg-blue-50 text-[#1A56DB]">
+              Admin
+            </span>
+          </div>
+        </div>
+
+        <nav className="p-3 flex md:flex-col gap-1.5 overflow-x-auto">
+          {NAV_ITEMS.map((item) => {
+            const active = route === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => navigateTo(item.id, item.hash)}
+                className={`px-4 py-2.5 rounded-xl text-sm font-semibold text-left transition-colors whitespace-nowrap ${
+                  active
+                    ? 'bg-[#1A56DB] text-white shadow-sm'
+                    : 'text-[#5B6B8C] hover:bg-[#F4F7FC] hover:text-[#12213F]'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </nav>
+      </aside>
+
+      {/* Konten Utama */}
+      <div className="flex-1 flex flex-col min-w-0">
+        <header className="bg-white border-b border-[#E1E8F5] px-6 py-3.5 flex items-center justify-between gap-4">
+          <div className="text-xs text-[#5B6B8C]">
+            Panel Kendali Operasional • <strong className="text-[#12213F]">Salatiga</strong>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="text-sm font-semibold text-[#12213F]">{adminName}</span>
+            <button
+              type="button"
+              onClick={() => void onLogout()}
+              className="btn-secondary px-3 py-1.5 text-xs font-semibold"
+            >
+              Keluar
+            </button>
+          </div>
+        </header>
+
+        <main className="flex-1 p-5 md:p-8 max-w-7xl w-full mx-auto">
+          {route === 'ringkasan' && <DashboardPage />}
+          {route === 'pesanan' && <PesananPage />}
+          {route === 'tukang' && (
+            <div className="max-w-3xl">
+              <AdminApprovalPanel />
+            </div>
+          )}
+        </main>
+      </div>
+    </div>
+  );
+};
+
+export default AdminShell;
+```
+

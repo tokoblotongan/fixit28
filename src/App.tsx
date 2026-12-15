@@ -1,6 +1,6 @@
 import { LogOut, RefreshCw, Wrench } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { AdminApprovalPanel } from './components/AdminApprovalPanel';
+import { AdminShell } from './admin/AdminShell';
 import { AuthScreen } from './components/AuthScreen';
 import {
   ClientOrderDraft,
@@ -112,6 +112,12 @@ export function App() {
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
+    if (
+      typeof window !== 'undefined' &&
+      window.location.hash.startsWith('#/admin')
+    ) {
+      window.history.replaceState(null, '', window.location.pathname);
+    }
   };
 
   if (loading) {
@@ -160,6 +166,15 @@ export function App() {
           </button>
         </div>
       </div>
+    );
+  }
+
+  if (profile.role === 'admin') {
+    return (
+      <AdminShell
+        adminName={profile.nama || 'Admin'}
+        onLogout={handleLogout}
+      />
     );
   }
 
@@ -291,7 +306,6 @@ export function App() {
           </div>
         )}
 
-        {profile.role === 'admin' && <AdminApprovalPanel />}
       </main>
     </div>
   );

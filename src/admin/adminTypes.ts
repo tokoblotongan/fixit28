@@ -82,3 +82,29 @@ export interface AdminOrderDetail {
   quotes: AdminQuoteDetail[];
   messages: AdminMessageDetail[];
 }
+
+export type TukangFilterTab = 'menunggu' | 'aktif' | 'semua';
+
+export interface AdminTukangRow {
+  id: string;
+  nama: string;
+  no_hp: string;
+  keahlian: string[];
+  tarif: number;
+  siap: boolean;
+  disetujui: boolean;
+  lokasi_diatur: boolean;
+  lat_kasar: number | null;
+  lng_kasar: number | null;
+  rating_rata: number | null;
+  jumlah_ulasan: number;
+  pesanan_selesai: number;
+  pesanan_aktif: number;
+  pesanan_dibatalkan: number;
+  terdaftar_pada: string;
+  diperbarui_pada: string;
+}
+
+export type AdminSetTukangResponse =
+  | { ok: true }
+  | { ok: false; pesanan_aktif: number; pesan: string };

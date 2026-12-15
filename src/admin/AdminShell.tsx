@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { AdminApprovalPanel } from '../components/AdminApprovalPanel';
 import { AdminRoute } from './adminTypes';
 import { DashboardPage } from './pages/DashboardPage';
 import { PesananPage } from './pages/PesananPage';
+import { TukangPage } from './pages/TukangPage';
 
 interface AdminShellProps {
   adminName: string;
@@ -105,11 +105,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
         <main className="flex-1 p-5 md:p-8 max-w-7xl w-full mx-auto">
           {route === 'ringkasan' && <DashboardPage />}
           {route === 'pesanan' && <PesananPage />}
-          {route === 'tukang' && (
-            <div className="max-w-3xl">
-              <AdminApprovalPanel />
-            </div>
-          )}
+          {route === 'tukang' && <TukangPage />}
         </main>
       </div>
     </div>

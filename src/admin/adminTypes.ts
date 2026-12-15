@@ -1,4 +1,4 @@
-export type AdminRoute = 'ringkasan' | 'pesanan' | 'tukang';
+export type AdminRoute = 'ringkasan' | 'pesanan' | 'keuangan' | 'tukang';
 
 export type OrderFilterStatus =
   | 'semua'
@@ -108,3 +108,28 @@ export interface AdminTukangRow {
 export type AdminSetTukangResponse =
   | { ok: true }
   | { ok: false; pesanan_aktif: number; pesan: string };
+
+export type BukuBesarJenisFilter = 'semua' | 'pekerjaan' | 'biaya_kunjungan';
+
+export interface AdminBukuBesarRow {
+  id: string;
+  kode: string;
+  tanggal: string;
+  jenis: 'pekerjaan' | 'biaya_kunjungan';
+  layanan: string;
+  klien_nama: string;
+  tukang_nama: string;
+  jasa: number;
+  material_titip: number;
+  jumlah: number;
+  total_baris: number;
+}
+
+export interface AdminBukuBesarTotal {
+  jumlah_transaksi: number;
+  jumlah_pekerjaan: number;
+  jumlah_kunjungan: number;
+  total_pekerjaan: number;
+  total_kunjungan: number;
+  total_semua: number;
+}

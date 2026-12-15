@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AdminRoute } from './adminTypes';
 import { DashboardPage } from './pages/DashboardPage';
+import { KeuanganPage } from './pages/KeuanganPage';
 import { PesananPage } from './pages/PesananPage';
 import { TukangPage } from './pages/TukangPage';
 
@@ -10,15 +11,18 @@ interface AdminShellProps {
 }
 
 function parseHashRoute(): AdminRoute {
-  const hash = window.location.hash.replace(/^#\/?/, '').toLowerCase();
-  if (hash === 'admin/pesanan') return 'pesanan';
-  if (hash === 'admin/tukang') return 'tukang';
+  const rawHash = window.location.hash.replace(/^#\/?/, '').toLowerCase();
+  const pathOnly = rawHash.split('?')[0];
+  if (pathOnly === 'admin/pesanan') return 'pesanan';
+  if (pathOnly === 'admin/keuangan') return 'keuangan';
+  if (pathOnly === 'admin/tukang') return 'tukang';
   return 'ringkasan';
 }
 
 const NAV_ITEMS: { id: AdminRoute; label: string; hash: string }[] = [
   { id: 'ringkasan', label: 'Ringkasan', hash: '#/admin/ringkasan' },
   { id: 'pesanan', label: 'Pesanan', hash: '#/admin/pesanan' },
+  { id: 'keuangan', label: 'Keuangan', hash: '#/admin/keuangan' },
   { id: 'tukang', label: 'Tukang', hash: '#/admin/tukang' },
 ];
 
@@ -105,6 +109,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
         <main className="flex-1 p-5 md:p-8 max-w-7xl w-full mx-auto">
           {route === 'ringkasan' && <DashboardPage />}
           {route === 'pesanan' && <PesananPage />}
+          {route === 'keuangan' && <KeuanganPage />}
           {route === 'tukang' && <TukangPage />}
         </main>
       </div>

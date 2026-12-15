@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { SERVICE_CATEGORIES } from '../../data/catalogData';
 import { supabase } from '../../lib/supabase';
 import {
@@ -90,6 +96,8 @@ export const TukangPage: React.FC = () => {
   const [actionLoading, setActionLoading] = useState<boolean>(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
+  const initialTabResolvedRef = useRef<boolean>(false);
+
   const fetchTukang = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -106,6 +114,12 @@ export const TukangPage: React.FC = () => {
         ? (data as RawTukangRpcRow[]).map(normalizeTukangRow)
         : [];
       setRows(list);
+
+      if (!initialTabResolvedRef.current) {
+        initialTabResolvedRef.current = true;
+        const hasPending = list.some((item) => !item.disetujui);
+        setActiveTab(hasPending ? 'menunggu' : 'aktif');
+      }
     } catch (err) {
       setError(
         err instanceof Error

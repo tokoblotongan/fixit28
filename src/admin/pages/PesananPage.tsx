@@ -26,15 +26,34 @@ const FILTER_TABS: { id: OrderFilterStatus; label: string }[] = [
   { id: 'dibatalkan', label: 'Dibatalkan' },
 ];
 
+const INTERVENTION_ALLOWED_STATUSES = new Set([
+  'menunggu',
+  'diterima',
+  'menuju_lokasi',
+  'survei',
+  'menunggu_persetujuan',
+  'disetujui',
+  'dikerjakan',
+]);
+
 const PAGE_SIZE = 20;
 
 const formatLayananLabel = (id: string) =>
   SERVICE_CATEGORIES.find((s) => s.id === id)?.title ?? id;
 
+function readInitialSearchFromHash(): string {
+  const hash = window.location.hash;
+  const qIndex = hash.indexOf('?');
+  if (qIndex === -1) return '';
+  const params = new URLSearchParams(hash.slice(qIndex + 1));
+  return params.get('cari')?.trim() ?? '';
+}
+
 export const PesananPage: React.FC = () => {
+  const initialSearch = useMemo(() => readInitialSearchFromHash(), []);
   const [statusFilter, setStatusFilter] = useState<OrderFilterStatus>('semua');
-  const [searchInput, setSearchInput] = useState<string>('');
-  const [debouncedSearch, setDebouncedSearch] = useState<string>('');
+  const [searchInput, setSearchInput] = useState<string>(initialSearch);
+  const [debouncedSearch, setDebouncedSearch] = useState<string>(initialSearch);
   const [page, setPage] = useState<number>(1);
 
   const [selectedOrder, setSelectedOrder] = useState<AdminOrderDetail | null>(
@@ -42,6 +61,17 @@ export const PesananPage: React.FC = () => {
   );
   const [detailLoading, setDetailLoading] = useState<boolean>(false);
   const [detailError, setDetailError] = useState<string | null>(null);
+  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
+
+  const [interventionMode, setInterventionMode] = useState<
+    'cancel' | 'complete' | null
+  >(null);
+  const [interventionReason, setInterventionReason] = useState<string>('');
+  const [interventionLoading, setInterventionLoading] =
+    useState<boolean>(false);
+  const [interventionError, setInterventionError] = useState<string | null>(
+    null
+  );
 
   const { data, loading, error, execute } = useAdminRpc<
     AdminPesananRow[],
@@ -54,6 +84,20 @@ export const PesananPage: React.FC = () => {
   >('admin_daftar_pesanan');
 
   useEffect(() => {
+    const onHashChange = () => {
+      const nextCari = readInitialSearchFromHash();
+      if (nextCari) {
+        setSearchInput(nextCari);
+        setDebouncedSearch(nextCari);
+        setStatusFilter('semua');
+        setPage(1);
+      }
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  useEffect(() => {
     const timer = window.setTimeout(() => {
       setDebouncedSearch(searchInput.trim());
       setPage(1);
@@ -61,8 +105,8 @@ export const PesananPage: React.FC = () => {
     return () => window.clearTimeout(timer);
   }, [searchInput]);
 
-  const fetchOrders = useCallback(() => {
-    void execute({
+  const fetchOrders = useCallback(async () => {
+    return execute({
       p_status: statusFilter,
       p_cari: debouncedSearch.length > 0 ? debouncedSearch : null,
       p_limit: PAGE_SIZE,
@@ -71,131 +115,231 @@ export const PesananPage: React.FC = () => {
   }, [execute, statusFilter, debouncedSearch, page]);
 
   useEffect(() => {
-    fetchOrders();
+    void fetchOrders();
   }, [fetchOrders]);
+
+  const closeDetailDrawer = useCallback(() => {
+    if (interventionLoading) return;
+    setSelectedOrder(null);
+    setInterventionMode(null);
+    setInterventionReason('');
+    setInterventionError(null);
+  }, [interventionLoading]);
 
   useEffect(() => {
     if (!selectedOrder) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSelectedOrder(null);
+      if (e.key === 'Escape') closeDetailDrawer();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedOrder]);
+  }, [selectedOrder, closeDetailDrawer]);
 
-  const handleOpenDetail = async (row: AdminPesananRow) => {
-    setDetailLoading(true);
-    setDetailError(null);
-    setSelectedOrder({
-      id: row.id,
-      kode: formatKodePesanan(row.id),
-      status: row.status,
-      darurat: row.darurat,
-      layanan: row.layanan,
-      klien_id: null,
-      tukang_id: null,
-      keluhan: null,
-      klien_nama: row.klien_nama,
-      tukang_nama: row.tukang_nama,
-      biaya_kunjungan: row.biaya_kunjungan,
-      kunjungan_diterima: row.kunjungan_diterima,
-      created_at: row.created_at,
-      enroute_at: null,
-      paid_at: null,
-      quotes: [],
-      messages: [],
-    });
+  const loadOrderDetailById = useCallback(
+    async (baseInfo: {
+      id: string;
+      kode: string;
+      status: string;
+      darurat: boolean;
+      layanan: string;
+      klien_nama: string;
+      tukang_nama: string;
+      biaya_kunjungan: number;
+      kunjungan_diterima: boolean;
+      created_at: string;
+    }) => {
+      setDetailLoading(true);
+      setDetailError(null);
+      setSelectedOrder({
+        id: baseInfo.id,
+        kode: formatKodePesanan(baseInfo.id),
+        status: baseInfo.status,
+        darurat: baseInfo.darurat,
+        layanan: baseInfo.layanan,
+        klien_id: null,
+        tukang_id: null,
+        keluhan: null,
+        klien_nama: baseInfo.klien_nama,
+        tukang_nama: baseInfo.tukang_nama,
+        biaya_kunjungan: baseInfo.biaya_kunjungan,
+        kunjungan_diterima: baseInfo.kunjungan_diterima,
+        created_at: baseInfo.created_at,
+        enroute_at: null,
+        paid_at: null,
+        quotes: [],
+        messages: [],
+      });
+
+      try {
+        const [orderRes, privateRes, quotesRes, messagesRes] =
+          await Promise.all([
+            supabase
+              .from('orders')
+              .select(
+                'id, status, klien, tukang, biaya_kunjungan, kunjungan_diterima, enroute_at, paid_at'
+              )
+              .eq('id', baseInfo.id)
+              .single(),
+            supabase
+              .from('order_private')
+              .select('catatan')
+              .eq('order_id', baseInfo.id)
+              .maybeSingle(),
+            supabase
+              .from('quotes')
+              .select(
+                'id, status, harga_jasa, sumber_material, catatan, created_at, quote_items(id, nama, ukuran, jumlah, perkiraan_harga)'
+              )
+              .eq('order_id', baseInfo.id)
+              .order('created_at', { ascending: false }),
+            supabase
+              .from('messages')
+              .select('id, sender_id, isi, foto_path, created_at')
+              .eq('order_id', baseInfo.id)
+              .order('created_at', { ascending: true }),
+          ]);
+
+        if (orderRes.error) throw new Error(orderRes.error.message);
+        if (privateRes.error) throw new Error(privateRes.error.message);
+        if (quotesRes.error) throw new Error(quotesRes.error.message);
+        if (messagesRes.error) throw new Error(messagesRes.error.message);
+
+        const rawQuotes = (quotesRes.data ?? []) as Array<{
+          id: string;
+          status: string;
+          harga_jasa: number;
+          sumber_material: string;
+          catatan: string | null;
+          created_at: string;
+          quote_items: AdminQuoteItemDetail[] | null;
+        }>;
+
+        const parsedQuotes: AdminQuoteDetail[] = rawQuotes.map((q) => ({
+          id: q.id,
+          status: q.status,
+          harga_jasa: Number(q.harga_jasa ?? 0),
+          sumber_material: q.sumber_material,
+          catatan: q.catatan,
+          created_at: q.created_at,
+          items: (q.quote_items ?? []).map((it) => ({
+            id: it.id,
+            nama: it.nama,
+            ukuran: it.ukuran ?? '',
+            jumlah: Number(it.jumlah ?? 0),
+            perkiraan_harga: Number(it.perkiraan_harga ?? 0),
+          })),
+        }));
+
+        const parsedMessages: AdminMessageDetail[] = (
+          (messagesRes.data ?? []) as AdminMessageDetail[]
+        ).map((m) => ({
+          id: m.id,
+          sender_id: m.sender_id,
+          isi: m.isi ?? '',
+          foto_path: m.foto_path ?? null,
+          created_at: m.created_at,
+        }));
+
+        setSelectedOrder((prev) =>
+          prev
+            ? {
+                ...prev,
+                kode: formatKodePesanan(baseInfo.id),
+                status:
+                  (orderRes.data?.status as string | undefined) ?? prev.status,
+                klien_id: (orderRes.data?.klien as string | null) ?? null,
+                tukang_id: (orderRes.data?.tukang as string | null) ?? null,
+                keluhan:
+                  ((privateRes.data?.catatan as string | null)?.trim() ||
+                    null) ??
+                  null,
+                biaya_kunjungan: Number(
+                  orderRes.data?.biaya_kunjungan ?? prev.biaya_kunjungan
+                ),
+                kunjungan_diterima: Boolean(
+                  orderRes.data?.kunjungan_diterima ?? prev.kunjungan_diterima
+                ),
+                enroute_at:
+                  (orderRes.data?.enroute_at as string | null) ?? null,
+                paid_at: (orderRes.data?.paid_at as string | null) ?? null,
+                quotes: parsedQuotes,
+                messages: parsedMessages,
+              }
+            : null
+        );
+      } catch (err) {
+        setDetailError(
+          err instanceof Error ? err.message : 'Gagal memuat rincian pesanan.'
+        );
+      } finally {
+        setDetailLoading(false);
+      }
+    },
+    []
+  );
+
+  const handleOpenDetail = (row: AdminPesananRow) => {
+    setInterventionMode(null);
+    setInterventionReason('');
+    setInterventionError(null);
+    void loadOrderDetailById(row);
+  };
+
+  const handleInterventionSubmit = async () => {
+    if (!selectedOrder || !interventionMode || interventionLoading) return;
+
+    const trimmedReason = interventionReason.trim();
+    if (trimmedReason.length < 3) {
+      setInterventionError('Alasan tindakan wajib diisi minimal 3 karakter.');
+      return;
+    }
+
+    setInterventionLoading(true);
+    setInterventionError(null);
 
     try {
-      const [orderRes, privateRes, quotesRes, messagesRes] = await Promise.all([
-        supabase
-          .from('orders')
-          .select('id, klien, tukang, enroute_at, paid_at')
-          .eq('id', row.id)
-          .single(),
-        supabase
-          .from('order_private')
-          .select('catatan')
-          .eq('order_id', row.id)
-          .maybeSingle(),
-        supabase
-          .from('quotes')
-          .select(
-            'id, status, harga_jasa, sumber_material, catatan, created_at, quote_items(id, nama, ukuran, jumlah, perkiraan_harga)'
-          )
-          .eq('order_id', row.id)
-          .order('created_at', { ascending: false }),
-        supabase
-          .from('messages')
-          .select('id, sender_id, isi, foto_path, created_at')
-          .eq('order_id', row.id)
-          .order('created_at', { ascending: true }),
-      ]);
+      const rpcName =
+        interventionMode === 'cancel'
+          ? 'admin_batalkan_paksa'
+          : 'admin_selesaikan_paksa';
 
-      if (orderRes.error) throw new Error(orderRes.error.message);
-      if (privateRes.error) throw new Error(privateRes.error.message);
-      if (quotesRes.error) throw new Error(quotesRes.error.message);
-      if (messagesRes.error) throw new Error(messagesRes.error.message);
+      const { error: rpcError } = await supabase.rpc(rpcName, {
+        p_order: selectedOrder.id,
+        p_alasan: trimmedReason,
+      });
 
-      const rawQuotes = (quotesRes.data ?? []) as Array<{
-        id: string;
-        status: string;
-        harga_jasa: number;
-        sumber_material: string;
-        catatan: string | null;
-        created_at: string;
-        quote_items: AdminQuoteItemDetail[] | null;
-      }>;
+      if (rpcError) {
+        throw new Error(rpcError.message);
+      }
 
-      const parsedQuotes: AdminQuoteDetail[] = rawQuotes.map((q) => ({
-        id: q.id,
-        status: q.status,
-        harga_jasa: Number(q.harga_jasa ?? 0),
-        sumber_material: q.sumber_material,
-        catatan: q.catatan,
-        created_at: q.created_at,
-        items: (q.quote_items ?? []).map((it) => ({
-          id: it.id,
-          nama: it.nama,
-          ukuran: it.ukuran ?? '',
-          jumlah: Number(it.jumlah ?? 0),
-          perkiraan_harga: Number(it.perkiraan_harga ?? 0),
-        })),
-      }));
+      const orderKode = selectedOrder.kode;
+      const currentOrderSnapshot = { ...selectedOrder };
+      const isCancel = interventionMode === 'cancel';
 
-      const parsedMessages: AdminMessageDetail[] = (
-        (messagesRes.data ?? []) as AdminMessageDetail[]
-      ).map((m) => ({
-        id: m.id,
-        sender_id: m.sender_id,
-        isi: m.isi ?? '',
-        foto_path: m.foto_path ?? null,
-        created_at: m.created_at,
-      }));
-
-      setSelectedOrder((prev) =>
-        prev
-          ? {
-              ...prev,
-              kode: formatKodePesanan(row.id),
-              klien_id: (orderRes.data?.klien as string | null) ?? null,
-              tukang_id: (orderRes.data?.tukang as string | null) ?? null,
-              keluhan:
-                ((privateRes.data?.catatan as string | null)?.trim() || null) ??
-                null,
-              enroute_at: (orderRes.data?.enroute_at as string | null) ?? null,
-              paid_at: (orderRes.data?.paid_at as string | null) ?? null,
-              quotes: parsedQuotes,
-              messages: parsedMessages,
-            }
-          : null
+      setInterventionMode(null);
+      setInterventionReason('');
+      setInterventionError(null);
+      setActionSuccess(
+        isCancel
+          ? `Pesanan ${orderKode} berhasil dibatalkan paksa tanpa biaya kunjungan.`
+          : `Pesanan ${orderKode} berhasil ditandai selesai paksa.`
       );
+
+      await Promise.all([
+        fetchOrders(),
+        loadOrderDetailById({
+          ...currentOrderSnapshot,
+          status: isCancel ? 'dibatalkan' : 'selesai',
+        }),
+      ]);
     } catch (err) {
-      setDetailError(
-        err instanceof Error ? err.message : 'Gagal memuat rincian pesanan.'
+      setInterventionError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal menjalankan tindakan admin.'
       );
     } finally {
-      setDetailLoading(false);
+      setInterventionLoading(false);
     }
   };
 
@@ -287,6 +431,9 @@ export const PesananPage: React.FC = () => {
   const rows = data ?? [];
   const totalRows =
     rows.length > 0 ? Number(rows[0].total_baris ?? rows.length) : 0;
+  const canIntervene =
+    selectedOrder !== null &&
+    INTERVENTION_ALLOWED_STATUSES.has(selectedOrder.status.toLowerCase());
 
   return (
     <div className="space-y-5">
@@ -294,19 +441,35 @@ export const PesananPage: React.FC = () => {
         <div>
           <h1 className="text-xl font-bold text-[#12213F]">Monitor Pesanan</h1>
           <p className="text-sm text-[#5B6B8C]">
-            Klik baris pesanan untuk melihat penawaran dan riwayat obrolan
-            (mode baca).
+            Klik baris pesanan untuk melihat penawaran, obrolan, atau melakukan
+            intervensi.
           </p>
         </div>
         <button
           type="button"
-          onClick={fetchOrders}
+          onClick={() => {
+            setActionSuccess(null);
+            void fetchOrders();
+          }}
           disabled={loading}
           className="btn-secondary min-h-10 px-4 py-2 text-sm font-semibold whitespace-nowrap shrink-0 disabled:opacity-60"
         >
           {loading ? 'Memuat...' : 'Muat ulang'}
         </button>
       </div>
+
+      {actionSuccess && (
+        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm flex items-center justify-between gap-3">
+          <span>{actionSuccess}</span>
+          <button
+            type="button"
+            onClick={() => setActionSuccess(null)}
+            className="text-xs font-bold text-emerald-900 hover:underline whitespace-nowrap shrink-0"
+          >
+            Tutup
+          </button>
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-1.5 bg-white p-1.5 rounded-xl border border-[#E1E8F5]">
@@ -358,7 +521,7 @@ export const PesananPage: React.FC = () => {
         rowKey={(r) => r.id}
         loading={loading}
         emptyText="Belum ada pesanan yang cocok dengan filter saat ini."
-        onRowClick={(row) => void handleOpenDetail(row)}
+        onRowClick={handleOpenDetail}
         totalRows={totalRows}
         page={page}
         pageSize={PAGE_SIZE}
@@ -370,7 +533,7 @@ export const PesananPage: React.FC = () => {
           role="dialog"
           aria-modal="true"
           aria-label={`Detail pesanan ${selectedOrder.kode}`}
-          onClick={() => setSelectedOrder(null)}
+          onClick={closeDetailDrawer}
           className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-[1px]"
         >
           <div
@@ -391,8 +554,9 @@ export const PesananPage: React.FC = () => {
               </div>
               <button
                 type="button"
-                onClick={() => setSelectedOrder(null)}
-                className="btn-secondary min-h-10 px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0"
+                disabled={interventionLoading}
+                onClick={closeDetailDrawer}
+                className="btn-secondary min-h-10 px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 disabled:opacity-50"
               >
                 Tutup ✕
               </button>
@@ -445,6 +609,129 @@ export const PesananPage: React.FC = () => {
                 </div>
               )}
             </div>
+
+            {canIntervene && (
+              <div className="p-4 rounded-xl border border-[#E1E8F5] bg-slate-50/70 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-xs font-bold text-[#12213F]">
+                    Tindakan Admin
+                  </h2>
+                  <span className="text-[11px] text-[#5B6B8C]">
+                    Tercatat di log audit
+                  </span>
+                </div>
+
+                {!interventionMode ? (
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={interventionLoading}
+                      onClick={() => {
+                        setInterventionError(null);
+                        setInterventionReason('');
+                        setInterventionMode('cancel');
+                      }}
+                      className="min-h-10 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
+                    >
+                      Batalkan paksa
+                    </button>
+
+                    {selectedOrder.status.toLowerCase() === 'dikerjakan' && (
+                      <button
+                        type="button"
+                        disabled={interventionLoading}
+                        onClick={() => {
+                          setInterventionError(null);
+                          setInterventionReason('');
+                          setInterventionMode('complete');
+                        }}
+                        className="btn-primary min-h-10 px-3.5 py-2 text-xs font-bold whitespace-nowrap shrink-0 disabled:opacity-50"
+                      >
+                        Selesaikan paksa
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div
+                    className={`p-3.5 rounded-xl border space-y-3 ${
+                      interventionMode === 'cancel'
+                        ? 'bg-rose-50 border-rose-200'
+                        : 'bg-blue-50 border-blue-200'
+                    }`}
+                  >
+                    <p
+                      className={`text-xs font-bold ${
+                        interventionMode === 'cancel'
+                          ? 'text-rose-900'
+                          : 'text-[#12213F]'
+                      }`}
+                    >
+                      {interventionMode === 'cancel'
+                        ? 'Pesanan akan dibatalkan TANPA biaya kunjungan. Tidak bisa dikembalikan.'
+                        : 'Pesanan ditandai selesai. Konfirmasi pembayaran tetap dilakukan klien dan tukang.'}
+                    </p>
+
+                    <div>
+                      <label
+                        htmlFor="intervention-reason"
+                        className="block text-xs font-semibold text-[#12213F] mb-1"
+                      >
+                        Alasan tindakan (wajib, minimal 3 karakter)
+                      </label>
+                      <textarea
+                        id="intervention-reason"
+                        rows={3}
+                        value={interventionReason}
+                        disabled={interventionLoading}
+                        onChange={(e) => setInterventionReason(e.target.value)}
+                        placeholder="Tuliskan alasan intervensi admin secara jelas..."
+                        className="input w-full text-xs bg-white"
+                      />
+                    </div>
+
+                    {interventionError && (
+                      <div
+                        role="alert"
+                        className="p-2.5 rounded-lg bg-rose-100 border border-rose-300 text-rose-800 text-xs"
+                      >
+                        {interventionError}
+                      </div>
+                    )}
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={interventionLoading}
+                        onClick={() => void handleInterventionSubmit()}
+                        className={`min-h-10 px-4 py-2 rounded-xl text-white text-xs font-bold whitespace-nowrap shrink-0 disabled:opacity-50 ${
+                          interventionMode === 'cancel'
+                            ? 'bg-rose-600 hover:bg-rose-700'
+                            : 'bg-[#1A56DB] hover:bg-blue-700'
+                        }`}
+                      >
+                        {interventionLoading
+                          ? 'Memproses...'
+                          : interventionMode === 'cancel'
+                            ? 'Ya, batalkan'
+                            : 'Ya, selesaikan'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={interventionLoading}
+                        onClick={() => {
+                          setInterventionMode(null);
+                          setInterventionReason('');
+                          setInterventionError(null);
+                        }}
+                        className="btn-secondary min-h-10 px-3 py-2 text-xs font-semibold whitespace-nowrap shrink-0 disabled:opacity-50"
+                      >
+                        Kembali
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="space-y-2.5">
               <h2 className="text-sm font-bold text-[#12213F]">

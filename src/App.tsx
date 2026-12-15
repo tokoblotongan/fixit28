@@ -7,6 +7,7 @@ import {
   ClientOrderForm,
 } from './components/ClientOrderForm';
 import { ClientTukangSelect } from './components/ClientTukangSelect';
+import { TransactionHistoryPanel } from './components/TransactionHistoryPanel';
 import { TukangOrderPanel } from './components/TukangOrderPanel';
 import { TukangProfilePanel } from './components/TukangProfilePanel';
 import { supabase } from './lib/supabase';
@@ -19,7 +20,10 @@ export function App() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [clientDraft, setClientDraft] = useState<ClientOrderDraft | null>(null);
   const [activeOrder, setActiveOrder] = useState<OrderRow | null>(null);
-  const [tukangTab, setTukangTab] = useState<'pesanan' | 'profil'>('pesanan');
+  const [klienTab, setKlienTab] = useState<'pesan' | 'riwayat'>('pesan');
+  const [tukangTab, setTukangTab] = useState<'pesanan' | 'riwayat' | 'profil'>(
+    'pesanan'
+  );
   const [passwordRecovery, setPasswordRecovery] = useState(() =>
     typeof window !== 'undefined' &&
     window.location.hash.includes('type=recovery')
@@ -189,61 +193,98 @@ export function App() {
       </header>
 
       <main className="mx-auto max-w-lg px-4 py-5">
-        {profile.role === 'klien' &&
-          (clientDraft || activeOrder ? (
-            <ClientTukangSelect
-              userId={profile.id}
-              draft={
-                clientDraft ?? {
-                  layanan: activeOrder!.layanan,
-                  catatan: '',
-                  fotoFile: null,
-                  lat: activeOrder!.lat_kira,
-                  lng: activeOrder!.lng_kira,
-                  alamat: '',
-                  darurat: activeOrder!.darurat,
-                  jadwal: activeOrder!.jadwal,
-                }
-              }
-              activeOrder={activeOrder}
-              onOrderCreated={(ord) => setActiveOrder(ord)}
-              onOrderUpdated={(ord) => setActiveOrder(ord)}
-              onBackToForm={() => {
-                setActiveOrder(null);
-                setClientDraft(null);
-              }}
-            />
-          ) : (
-            <ClientOrderForm
-              initialDraft={clientDraft}
-              onSubmitDraft={(draft) => setClientDraft(draft)}
-            />
-          ))}
-
-        {profile.role === 'tukang' && (
+        {profile.role === 'klien' && (
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-line bg-white p-1">
               <button
                 type="button"
+                onClick={() => setKlienTab('pesan')}
+                className={`min-h-11 rounded-lg px-2 text-xs font-bold whitespace-nowrap transition ${
+                  klienTab === 'pesan' ? 'bg-brand text-white' : 'text-muted'
+                }`}
+              >
+                {activeOrder ? 'Pesanan Aktif' : 'Pesan Layanan'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setKlienTab('riwayat')}
+                className={`min-h-11 rounded-lg px-2 text-xs font-bold whitespace-nowrap transition ${
+                  klienTab === 'riwayat' ? 'bg-brand text-white' : 'text-muted'
+                }`}
+              >
+                Riwayat Transaksi
+              </button>
+            </div>
+
+            {klienTab === 'riwayat' ? (
+              <TransactionHistoryPanel userId={profile.id} role="klien" />
+            ) : clientDraft || activeOrder ? (
+              <ClientTukangSelect
+                userId={profile.id}
+                draft={
+                  clientDraft ?? {
+                    layanan: activeOrder!.layanan,
+                    catatan: '',
+                    fotoFile: null,
+                    lat: activeOrder!.lat_kira,
+                    lng: activeOrder!.lng_kira,
+                    alamat: '',
+                    darurat: activeOrder!.darurat,
+                    jadwal: activeOrder!.jadwal,
+                  }
+                }
+                activeOrder={activeOrder}
+                onOrderCreated={(ord) => setActiveOrder(ord)}
+                onOrderUpdated={(ord) => setActiveOrder(ord)}
+                onBackToForm={() => {
+                  setActiveOrder(null);
+                  setClientDraft(null);
+                }}
+              />
+            ) : (
+              <ClientOrderForm
+                initialDraft={clientDraft}
+                onSubmitDraft={(draft) => setClientDraft(draft)}
+              />
+            )}
+          </div>
+        )}
+
+        {profile.role === 'tukang' && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-line bg-white p-1">
+              <button
+                type="button"
                 onClick={() => setTukangTab('pesanan')}
-                className={`min-h-10 rounded-lg text-xs font-bold transition ${
+                className={`min-h-11 rounded-lg px-2 text-xs font-bold whitespace-nowrap transition ${
                   tukangTab === 'pesanan' ? 'bg-brand text-white' : 'text-muted'
                 }`}
               >
-                Pesanan Masuk
+                Pesanan
+              </button>
+              <button
+                type="button"
+                onClick={() => setTukangTab('riwayat')}
+                className={`min-h-11 rounded-lg px-2 text-xs font-bold whitespace-nowrap transition ${
+                  tukangTab === 'riwayat' ? 'bg-brand text-white' : 'text-muted'
+                }`}
+              >
+                Riwayat
               </button>
               <button
                 type="button"
                 onClick={() => setTukangTab('profil')}
-                className={`min-h-10 rounded-lg text-xs font-bold transition ${
+                className={`min-h-11 rounded-lg px-2 text-xs font-bold whitespace-nowrap transition ${
                   tukangTab === 'profil' ? 'bg-brand text-white' : 'text-muted'
                 }`}
               >
-                Profil & Lokasi
+                Profil
               </button>
             </div>
             {tukangTab === 'pesanan' ? (
               <TukangOrderPanel userId={profile.id} />
+            ) : tukangTab === 'riwayat' ? (
+              <TransactionHistoryPanel userId={profile.id} role="tukang" />
             ) : (
               <TukangProfilePanel userId={profile.id} nama={profile.nama} />
             )}

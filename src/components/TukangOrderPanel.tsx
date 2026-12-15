@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   Banknote,
   Check,
   Clock,
@@ -7,9 +8,10 @@ import {
   MessageCircle,
   Phone,
   RefreshCw,
+  VolumeX,
   X,
 } from 'lucide-react';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { SERVICE_CATEGORIES } from '../data/catalogData';
 import {
   BUCKET_ORDER_FILES,
@@ -21,9 +23,12 @@ import type {
   OrderPhotoRow,
   OrderPrivateRow,
   OrderRow,
+  OrderStatus,
   TukangRow,
 } from '../types/db';
 import { calculateDistanceKm } from '../utils/distance';
+import { startCancelAlarm } from '../utils/soundAlert';
+import { DigitalReceiptCard } from './DigitalReceiptCard';
 import { OrderChatBox } from './OrderChatBox';
 import { TukangQuoteForm } from './TukangQuoteForm';
 import { TukangWorkControls } from './TukangWorkControls';
@@ -35,6 +40,41 @@ interface OrderDetailCache {
   fotoUrl?: string;
 }
 
+const CANCEL_ALARM_PREV_STATUSES: OrderStatus[] = [
+  'diterima',
+  'menuju_lokasi',
+  'survei',
+  'menunggu_persetujuan',
+  'disetujui',
+];
+
+const dismissStorageKey = (uid: string) => `fixit28_dismissed_cancels_${uid}`;
+
+const readDismissed = (uid: string): string[] => {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(dismissStorageKey(uid));
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(parsed)
+      ? parsed.filter((v): v is string => typeof v === 'string')
+      : [];
+  } catch {
+    return [];
+  }
+};
+
+const writeDismissed = (uid: string, ids: string[]) => {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      dismissStorageKey(uid),
+      JSON.stringify(ids.slice(-30))
+    );
+  } catch {
+    // Abaikan error storage
+  }
+};
+
 export const TukangOrderPanel: React.FC<{ userId: string }> = ({ userId }) => {
   const [orders, setOrders] = useState<OrderRow[]>([]);
   const [myLoc, setMyLoc] = useState<{ lat: number; lng: number } | null>(null);
@@ -43,6 +83,41 @@ export const TukangOrderPanel: React.FC<{ userId: string }> = ({ userId }) => {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [alarmOrderIds, setAlarmOrderIds] = useState<string[]>([]);
+  const [dismissedIds, setDismissedIds] = useState<string[]>(() =>
+    readDismissed(userId)
+  );
+  const [paidVisitReceipts, setPaidVisitReceipts] = useState<OrderRow[]>([]);
+
+  const prevStatusesRef = useRef<Record<string, OrderStatus>>({});
+  const alarmStopRef = useRef<(() => void) | null>(null);
+  const alarmOrderIdsRef = useRef<string[]>([]);
+  const dismissedIdsRef = useRef<string[]>(dismissedIds);
+
+  useEffect(() => {
+    alarmOrderIdsRef.current = alarmOrderIds;
+  }, [alarmOrderIds]);
+
+  useEffect(() => {
+    dismissedIdsRef.current = dismissedIds;
+  }, [dismissedIds]);
+
+  const stopAlarm = useCallback((orderId?: string) => {
+    alarmStopRef.current?.();
+    alarmStopRef.current = null;
+    if (orderId) {
+      setAlarmOrderIds((prev) => prev.filter((id) => id !== orderId));
+    } else {
+      setAlarmOrderIds([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      alarmStopRef.current?.();
+      alarmStopRef.current = null;
+    };
+  }, []);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -66,11 +141,23 @@ export const TukangOrderPanel: React.FC<{ userId: string }> = ({ userId }) => {
     const t = tRow as Pick<TukangRow, 'lat' | 'lng'> | null;
     if (t?.lat != null && t?.lng != null) setMyLoc({ lat: t.lat, lng: t.lng });
 
-    const list = ((ordRows ?? []) as OrderRow[]).filter(
-      (o) =>
-        o.status !== 'dibatalkan' ||
-        (o.biaya_kunjungan > 0 && !o.kunjungan_diterima)
-    );
+    const now = Date.now();
+    const dismissed = dismissedIdsRef.current;
+    const activeAlarms = alarmOrderIdsRef.current;
+
+    const list = ((ordRows ?? []) as OrderRow[]).filter((o) => {
+      if (o.status !== 'dibatalkan') return true;
+      if (o.biaya_kunjungan > 0 && !o.kunjungan_diterima) return true;
+      if (o.biaya_kunjungan === 0 && !dismissed.includes(o.id)) {
+        const ageMs = now - new Date(o.updated_at).getTime();
+        return activeAlarms.includes(o.id) || ageMs <= 15 * 60 * 1000;
+      }
+      return false;
+    });
+
+    for (const o of list) {
+      prevStatusesRef.current[o.id] = o.status;
+    }
     setOrders(list);
 
     const map: Record<string, OrderDetailCache> = {};
@@ -134,7 +221,24 @@ export const TukangOrderPanel: React.FC<{ userId: string }> = ({ userId }) => {
           table: 'orders',
           filter: `tukang=eq.${userId}`,
         },
-        () => void loadData()
+        (payload) => {
+          if (payload.eventType === 'UPDATE') {
+            const updated = payload.new as OrderRow;
+            const prevStatus = prevStatusesRef.current[updated.id];
+            if (
+              updated.status === 'dibatalkan' &&
+              prevStatus &&
+              CANCEL_ALARM_PREV_STATUSES.includes(prevStatus)
+            ) {
+              alarmStopRef.current?.();
+              alarmStopRef.current = startCancelAlarm();
+              setAlarmOrderIds((prev) =>
+                prev.includes(updated.id) ? prev : [...prev, updated.id]
+              );
+            }
+          }
+          void loadData();
+        }
       )
       .subscribe();
 
@@ -161,7 +265,12 @@ export const TukangOrderPanel: React.FC<{ userId: string }> = ({ userId }) => {
     setBusyId(orderId);
     setErrorMsg(null);
     try {
-      await konfirmasiKunjungan(orderId);
+      const updated = await konfirmasiKunjungan(orderId);
+      stopAlarm(orderId);
+      setPaidVisitReceipts((prev) => [
+        updated,
+        ...prev.filter((item) => item.id !== updated.id),
+      ]);
       await loadData();
     } catch (err: unknown) {
       setErrorMsg(
@@ -172,6 +281,14 @@ export const TukangOrderPanel: React.FC<{ userId: string }> = ({ userId }) => {
     } finally {
       setBusyId(null);
     }
+  };
+
+  const handleDismissCancelled = (orderId: string) => {
+    stopAlarm(orderId);
+    const next = Array.from(new Set([...dismissedIds, orderId]));
+    setDismissedIds(next);
+    writeDismissed(userId, next);
+    setOrders((prev) => prev.filter((o) => o.id !== orderId));
   };
 
   const titleLayanan = (id: string) =>
@@ -190,7 +307,7 @@ export const TukangOrderPanel: React.FC<{ userId: string }> = ({ userId }) => {
           type="button"
           onClick={() => void loadData()}
           aria-label="Muat ulang"
-          className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-line bg-white text-brand"
+          className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-line bg-white text-brand"
         >
           <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
         </button>
@@ -201,6 +318,26 @@ export const TukangOrderPanel: React.FC<{ userId: string }> = ({ userId }) => {
           {errorMsg}
         </p>
       )}
+
+      {paidVisitReceipts.map((paidOrder) => (
+        <div key={`receipt-${paidOrder.id}`} className="space-y-2">
+          <DigitalReceiptCard
+            order={paidOrder}
+            klienNama={details[paidOrder.id]?.klienNama}
+          />
+          <button
+            type="button"
+            onClick={() =>
+              setPaidVisitReceipts((prev) =>
+                prev.filter((item) => item.id !== paidOrder.id)
+              )
+            }
+            className="btn-secondary min-h-10 w-full text-xs"
+          >
+            Tutup Struk
+          </button>
+        </div>
+      ))}
 
       {!loading && orders.length === 0 ? (
         <div className="card p-6 text-center text-sm text-muted">
@@ -223,6 +360,7 @@ export const TukangOrderPanel: React.FC<{ userId: string }> = ({ userId }) => {
             const waNum = (det?.klienHp ?? '')
               .replace(/^0/, '62')
               .replace(/\D/g, '');
+            const isAlarmRinging = alarmOrderIds.includes(o.id);
 
             return (
               <div key={o.id} className="space-y-3">
@@ -247,14 +385,18 @@ export const TukangOrderPanel: React.FC<{ userId: string }> = ({ userId }) => {
                       <span className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2.5 py-1 font-mono text-xs font-extrabold text-amber-800">
                         <Clock className="h-3.5 w-3.5" /> {mm}:{ss}
                       </span>
+                    ) : o.status === 'dibatalkan' ? (
+                      <span className="rounded-full bg-red-50 px-2.5 py-1 text-[11px] font-extrabold text-danger whitespace-nowrap">
+                        Dibatalkan Klien
+                      </span>
                     ) : (
-                      <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold capitalize text-ok">
+                      <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold capitalize text-ok whitespace-nowrap">
                         {o.status.replace('_', ' ')}
                       </span>
                     )}
                   </div>
 
-                  {det?.fotoUrl && (
+                  {det?.fotoUrl && o.status !== 'dibatalkan' && (
                     <img
                       src={det.fotoUrl}
                       alt="Foto kerusakan"
@@ -263,35 +405,75 @@ export const TukangOrderPanel: React.FC<{ userId: string }> = ({ userId }) => {
                   )}
 
                   {o.status === 'dibatalkan' ? (
-                    <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs">
-                      <div className="flex items-center gap-2 text-amber-900">
-                        <Banknote className="h-4 w-4 shrink-0" />
-                        <span className="font-extrabold">
-                          Tagihan Biaya Kunjungan
-                        </span>
-                      </div>
-                      <p className="text-amber-950">
-                        Pesanan dari{' '}
-                        <strong>{det?.klienNama || 'Pelanggan'}</strong>{' '}
-                        dibatalkan setelah Anda tiba di lokasi. Tagihan tunai:{' '}
-                        <strong>
-                          Rp{o.biaya_kunjungan.toLocaleString('id-ID')}
-                        </strong>
-                        .
-                      </p>
-                      <button
-                        type="button"
-                        disabled={busyId === o.id}
-                        onClick={() => void handleConfirmVisitFee(o.id)}
-                        className="btn-primary w-full text-xs"
-                      >
-                        {busyId === o.id ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <Check className="h-4 w-4" />
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-danger px-3.5 py-3 text-white">
+                        <div className="flex items-center gap-2">
+                          <AlertTriangle className="h-5 w-5 shrink-0" />
+                          <span className="text-xs font-extrabold tracking-wide">
+                            PESANAN DIBATALKAN KLIEN
+                          </span>
+                        </div>
+                        {isAlarmRinging && (
+                          <button
+                            type="button"
+                            onClick={() => stopAlarm(o.id)}
+                            className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[11px] font-extrabold text-danger"
+                          >
+                            <VolumeX className="h-3.5 w-3.5" />
+                            <span>Matikan Alarm</span>
+                          </button>
                         )}
-                        <span>Sudah terima Rp25.000</span>
-                      </button>
+                      </div>
+
+                      {o.biaya_kunjungan > 0 ? (
+                        <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs">
+                          <div className="flex items-center gap-2 text-amber-900">
+                            <Banknote className="h-4 w-4 shrink-0" />
+                            <span className="font-extrabold">
+                              Tagihan Biaya Kunjungan
+                            </span>
+                          </div>
+                          <p className="text-amber-950">
+                            Pesanan dari{' '}
+                            <strong>{det?.klienNama || 'Pelanggan'}</strong>{' '}
+                            dibatalkan setelah Anda berangkat atau tiba di
+                            lokasi. Tagihan tunai:{' '}
+                            <strong className="tabular-nums">
+                              Rp{o.biaya_kunjungan.toLocaleString('id-ID')}
+                            </strong>
+                            .
+                          </p>
+                          <button
+                            type="button"
+                            disabled={busyId === o.id}
+                            onClick={() => void handleConfirmVisitFee(o.id)}
+                            className="btn-primary w-full text-xs"
+                          >
+                            {busyId === o.id ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <Check className="h-4 w-4" />
+                            )}
+                            <span>Sudah terima Rp25.000</span>
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="space-y-2.5 rounded-xl bg-red-50 p-3 text-xs">
+                          <p className="font-semibold text-danger">
+                            Pelanggan{' '}
+                            <strong>{det?.klienNama || 'Klien'}</strong>{' '}
+                            membatalkan pesanan sebelum Anda berangkat (biaya Rp
+                            0).
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => handleDismissCancelled(o.id)}
+                            className="btn-secondary min-h-10 w-full text-xs"
+                          >
+                            Tutup Peringatan
+                          </button>
+                        </div>
+                      )}
                     </div>
                   ) : o.status === 'menunggu' ? (
                     <div className="grid grid-cols-2 gap-2 pt-1">

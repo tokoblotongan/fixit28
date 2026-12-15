@@ -8,6 +8,7 @@ import {
   Loader2,
   MapPin,
   MessageCircle,
+  Navigation,
   Phone,
   Search,
   Send,
@@ -16,7 +17,7 @@ import {
   XCircle,
   Zap,
 } from 'lucide-react';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { SERVICE_CATEGORIES } from '../data/catalogData';
 import {
   BUCKET_ORDER_FILES,
@@ -31,7 +32,9 @@ import type {
   OrderStatus,
   ReviewRow,
 } from '../types/db';
+import { playEnrouteNotificationSound } from '../utils/soundAlert';
 import { ClientQuoteReview } from './ClientQuoteReview';
+import { DigitalReceiptCard, formatWibDateTime } from './DigitalReceiptCard';
 import { OrderChatBox } from './OrderChatBox';
 
 export interface ClientOrderViewProps {
@@ -50,6 +53,7 @@ const PROGRESS_STEPS: {
   label: string;
 }[] = [
   { status: 'diterima', label: 'Diterima' },
+  { status: 'menuju_lokasi', label: 'Menuju Lokasi' },
   { status: 'survei', label: 'Survei' },
   { status: 'menunggu_persetujuan', label: 'Penawaran' },
   { status: 'dikerjakan', label: 'Dikerjakan' },
@@ -62,8 +66,13 @@ const STATUS_COPY: Record<
 > = {
   diterima: {
     title: 'Pesanan diterima tukang!',
-    desc: 'Tukang sedang bersiap menuju lokasi Anda untuk melakukan survei.',
+    desc: 'Tukang sedang bersiap untuk berangkat menuju lokasi Anda.',
     badge: 'Diterima',
+  },
+  menuju_lokasi: {
+    title: 'Tukang sedang menuju lokasi!',
+    desc: 'Tukang sudah berangkat dan sedang dalam perjalanan ke alamat Anda.',
+    badge: 'Menuju Lokasi',
   },
   survei: {
     title: 'Tukang sedang survei lokasi',
@@ -94,10 +103,11 @@ const STATUS_COPY: Record<
 
 const getStepIndex = (status: OrderStatus): number => {
   if (status === 'diterima') return 0;
-  if (status === 'survei') return 1;
-  if (status === 'menunggu_persetujuan' || status === 'disetujui') return 2;
-  if (status === 'dikerjakan') return 3;
-  if (status === 'selesai') return 4;
+  if (status === 'menuju_lokasi') return 1;
+  if (status === 'survei') return 2;
+  if (status === 'menunggu_persetujuan' || status === 'disetujui') return 3;
+  if (status === 'dikerjakan') return 4;
+  if (status === 'selesai') return 5;
   return 0;
 };
 
@@ -107,6 +117,7 @@ export const ClientOrderView: React.FC<ClientOrderViewProps> = ({
   onOrderUpdated,
   onCreateNewOrder,
 }) => {
+  const [klienNama, setKlienNama] = useState<string>('');
   const [tukangNama, setTukangNama] = useState<string>('Mitra Tukang');
   const [tukangHp, setTukangHp] = useState<string>('');
   const [orderPrivate, setOrderPrivate] = useState<OrderPrivateRow | null>(
@@ -122,6 +133,17 @@ export const ClientOrderView: React.FC<ClientOrderViewProps> = ({
     'cancel' | 'pay' | 'review' | null
   >(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const prevStatusRef = useRef<OrderStatus>(order.status);
+
+  useEffect(() => {
+    if (
+      prevStatusRef.current !== 'menuju_lokasi' &&
+      order.status === 'menuju_lokasi'
+    ) {
+      playEnrouteNotificationSound();
+    }
+    prevStatusRef.current = order.status;
+  }, [order.status]);
 
   const loadPhotos = useCallback(async () => {
     const { data } = await supabase
@@ -151,7 +173,7 @@ export const ClientOrderView: React.FC<ClientOrderViewProps> = ({
   }, [order.id]);
 
   const loadOrderContext = useCallback(async () => {
-    const [{ data: priv }, { data: rev }] = await Promise.all([
+    const [{ data: priv }, { data: rev }, { data: myProf }] = await Promise.all([
       supabase
         .from('order_private')
         .select('*')
@@ -162,10 +184,16 @@ export const ClientOrderView: React.FC<ClientOrderViewProps> = ({
         .select('*')
         .eq('order_id', order.id)
         .maybeSingle(),
+      supabase
+        .from('profiles')
+        .select('nama')
+        .eq('id', userId)
+        .maybeSingle(),
     ]);
 
     if (priv) setOrderPrivate(priv as OrderPrivateRow);
     if (rev) setReview(rev as ReviewRow);
+    if (myProf?.nama) setKlienNama(myProf.nama);
 
     if (order.tukang) {
       const [{ data: prof }, { data: hp }] = await Promise.all([
@@ -186,7 +214,7 @@ export const ClientOrderView: React.FC<ClientOrderViewProps> = ({
     }
 
     await loadPhotos();
-  }, [order.id, order.tukang, loadPhotos]);
+  }, [order.id, order.tukang, userId, loadPhotos]);
 
   useEffect(() => {
     void loadOrderContext();
@@ -308,11 +336,13 @@ export const ClientOrderView: React.FC<ClientOrderViewProps> = ({
   const waNum = tukangHp.replace(/^0/, '62').replace(/\D/g, '');
   const canCancel = [
     'diterima',
+    'menuju_lokasi',
     'survei',
     'menunggu_persetujuan',
     'disetujui',
   ].includes(order.status);
   const hasVisitFeeOnCancel = [
+    'menuju_lokasi',
     'survei',
     'menunggu_persetujuan',
     'disetujui',
@@ -354,7 +384,7 @@ export const ClientOrderView: React.FC<ClientOrderViewProps> = ({
               </div>
             </div>
             <span
-              className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${
+              className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold whitespace-nowrap ${
                 order.kunjungan_diterima
                   ? 'bg-emerald-50 text-ok'
                   : 'bg-amber-50 text-amber-800'
@@ -374,7 +404,7 @@ export const ClientOrderView: React.FC<ClientOrderViewProps> = ({
             >
               <div className="flex items-center justify-between">
                 <span className="font-bold">Biaya Kunjungan Tukang</span>
-                <strong className="text-sm font-extrabold">
+                <strong className="text-sm font-extrabold tabular-nums">
                   {formattedFee}
                 </strong>
               </div>
@@ -385,10 +415,10 @@ export const ClientOrderView: React.FC<ClientOrderViewProps> = ({
                 </p>
               ) : (
                 <p className="font-semibold">
-                  Pesanan dibatalkan setelah tukang tiba di lokasi. Harap bayar
-                  biaya kunjungan {formattedFee} secara tunai langsung ke tukang
-                  ({tukangNama}). Status ini akan tetap tampil hingga tukang
-                  mengonfirmasi penerimaan.
+                  Pesanan dibatalkan saat tukang menuju atau sudah tiba di
+                  lokasi. Harap bayar biaya kunjungan {formattedFee} secara
+                  tunai langsung ke tukang ({tukangNama}). Status ini akan tetap
+                  tampil hingga tukang mengonfirmasi penerimaan.
                 </p>
               )}
             </div>
@@ -404,6 +434,14 @@ export const ClientOrderView: React.FC<ClientOrderViewProps> = ({
             </button>
           )}
         </section>
+
+        {order.biaya_kunjungan > 0 && order.kunjungan_diterima && (
+          <DigitalReceiptCard
+            order={order}
+            klienNama={klienNama}
+            tukangNama={tukangNama}
+          />
+        )}
       </div>
     );
   }
@@ -417,6 +455,8 @@ export const ClientOrderView: React.FC<ClientOrderViewProps> = ({
             <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-ok">
               {order.status === 'dikerjakan' ? (
                 <Hammer className="h-5 w-5" />
+              ) : order.status === 'menuju_lokasi' ? (
+                <Navigation className="h-5 w-5 text-brand" />
               ) : order.status === 'survei' ? (
                 <Search className="h-5 w-5" />
               ) : (
@@ -431,13 +471,13 @@ export const ClientOrderView: React.FC<ClientOrderViewProps> = ({
             </div>
           </div>
 
-          <span className="shrink-0 rounded-full bg-brand-soft px-2.5 py-1 text-[11px] font-bold text-brand">
+          <span className="shrink-0 rounded-full bg-brand-soft px-2.5 py-1 text-[11px] font-bold text-brand whitespace-nowrap">
             {copy.badge}
           </span>
         </div>
 
-        {/* Garis Tahap 5 Langkah */}
-        <div className="grid grid-cols-5 gap-1 pt-1">
+        {/* Garis Tahap 6 Langkah */}
+        <div className="grid grid-cols-6 gap-1 pt-1">
           {PROGRESS_STEPS.map((step, idx) => {
             const done = idx < currentStepIdx || order.status === 'selesai';
             const active = idx === currentStepIdx && order.status !== 'selesai';
@@ -453,7 +493,7 @@ export const ClientOrderView: React.FC<ClientOrderViewProps> = ({
                   }`}
                 />
                 <p
-                  className={`truncate text-[10px] font-bold ${
+                  className={`text-[9.5px] leading-tight font-bold ${
                     done ? 'text-ok' : active ? 'text-brand' : 'text-muted'
                   }`}
                 >
@@ -463,6 +503,19 @@ export const ClientOrderView: React.FC<ClientOrderViewProps> = ({
             );
           })}
         </div>
+
+        {order.status === 'menuju_lokasi' && (
+          <div className="rounded-xl bg-brand-soft px-3 py-2.5 text-xs text-ink">
+            <p className="font-bold text-brand">
+              Tukang sedang dalam perjalanan menuju alamat Anda.
+            </p>
+            {order.enroute_at && (
+              <p className="mt-0.5 text-[11px] text-muted tabular-nums">
+                Berangkat pukul {formatWibDateTime(order.enroute_at)}
+              </p>
+            )}
+          </div>
+        )}
 
         {canCancel && (
           <div className="border-t border-line pt-2.5">
@@ -476,18 +529,18 @@ export const ClientOrderView: React.FC<ClientOrderViewProps> = ({
                 <span>Batalkan pesanan</span>
               </button>
             ) : (
-              <div className="space-y-2.5 rounded-xl bg-red-50 p-3 text-xs">
+              <div className="space-y-2.5 rounded-xl border border-red-200 bg-red-50 p-3 text-xs">
                 <p className="font-semibold text-danger">
                   {hasVisitFeeOnCancel
-                    ? 'Tukang sudah tiba. Membatalkan sekarang dikenai biaya kunjungan Rp25.000, dibayar tunai ke tukang.'
-                    : 'Yakin batalkan pesanan ini?'}
+                    ? 'Tukang sedang dalam perjalanan / sudah tiba di lokasi. Membatalkan sekarang dikenai biaya kunjungan Rp25.000, dibayar tunai ke tukang.'
+                    : 'Yakin batalkan pesanan ini? Pembatalan sekarang masih gratis (Rp 0) karena tukang belum berangkat.'}
                 </p>
                 <div className="flex justify-end gap-2">
                   <button
                     type="button"
                     disabled={busyAction === 'cancel'}
                     onClick={() => setConfirmingCancel(false)}
-                    className="rounded-lg border border-line bg-white px-2.5 py-1 font-bold text-ink"
+                    className="rounded-lg border border-line bg-white px-3 py-1.5 font-bold text-ink"
                   >
                     Tidak
                   </button>
@@ -495,7 +548,7 @@ export const ClientOrderView: React.FC<ClientOrderViewProps> = ({
                     type="button"
                     disabled={busyAction === 'cancel'}
                     onClick={() => void handleCancelOrder()}
-                    className="rounded-lg bg-danger px-2.5 py-1 font-bold text-white"
+                    className="rounded-lg bg-danger px-3 py-1.5 font-bold text-white"
                   >
                     {busyAction === 'cancel' ? 'Membatalkan...' : 'Ya, Batalkan'}
                   </button>
@@ -795,6 +848,16 @@ export const ClientOrderView: React.FC<ClientOrderViewProps> = ({
           </button>
         </section>
       )}
+
+      {order.status === 'selesai' &&
+        order.klien_bayar &&
+        order.tukang_terima && (
+          <DigitalReceiptCard
+            order={order}
+            klienNama={klienNama}
+            tukangNama={tukangNama}
+          />
+        )}
     </div>
   );
 };

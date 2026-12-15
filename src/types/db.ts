@@ -3,6 +3,7 @@ export type UserRole = 'klien' | 'tukang' | 'admin';
 export type OrderStatus =
   | 'menunggu'
   | 'diterima'
+  | 'menuju_lokasi'
   | 'survei'
   | 'menunggu_persetujuan'
   | 'disetujui'
@@ -56,6 +57,8 @@ export interface OrderRow {
   tukang_terima: boolean;
   biaya_kunjungan: number;
   kunjungan_diterima: boolean;
+  enroute_at: string | null;
+  paid_at: string | null;
   created_at: string;
   updated_at: string;
 }

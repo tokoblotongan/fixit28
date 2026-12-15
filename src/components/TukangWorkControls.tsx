@@ -15,6 +15,7 @@ import {
   ubahStatusOrder,
 } from '../lib/supabase';
 import type { OrderPhotoRow, OrderRow } from '../types/db';
+import { DigitalReceiptCard } from './DigitalReceiptCard';
 
 export interface TukangWorkControlsProps {
   order: OrderRow;
@@ -318,6 +319,12 @@ export const TukangWorkControls: React.FC<TukangWorkControlsProps> = ({
             <p className="rounded-xl bg-emerald-50 px-3 py-2 text-xs font-semibold text-ok">
               Pembayaran tunai sudah Anda konfirmasi diterima.
             </p>
+          )}
+
+          {order.klien_bayar && order.tukang_terima && (
+            <div className="pt-1">
+              <DigitalReceiptCard order={order} />
+            </div>
           )}
         </>
       )}

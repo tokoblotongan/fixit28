@@ -1,4 +1,11 @@
-import { ClipboardCheck, Loader2, Plus, Send, Trash2 } from 'lucide-react';
+import {
+  ClipboardCheck,
+  Loader2,
+  Navigation,
+  Plus,
+  Send,
+  Trash2,
+} from 'lucide-react';
 import React, { useState } from 'react';
 import { kirimPenawaran, ubahStatusOrder } from '../lib/supabase';
 import type { OrderRow } from '../types/db';
@@ -35,14 +42,20 @@ export const TukangQuoteForm: React.FC<TukangQuoteFormProps> = ({
   const [busy, setBusy] = useState(false);
   const [errMsg, setErrMsg] = useState<string | null>(null);
 
-  const handleMulaiSurvei = async () => {
+  const handleStepStatus = async (next: 'menuju_lokasi' | 'survei') => {
     setBusy(true);
     setErrMsg(null);
     try {
-      await ubahStatusOrder(order.id, 'survei');
+      await ubahStatusOrder(order.id, next);
       await onUpdated();
     } catch (err: unknown) {
-      setErrMsg(err instanceof Error ? err.message : 'Gagal memulai survei.');
+      setErrMsg(
+        err instanceof Error
+          ? err.message
+          : next === 'menuju_lokasi'
+          ? 'Gagal memperbarui status berangkat.'
+          : 'Gagal memulai survei.'
+      );
     } finally {
       setBusy(false);
     }
@@ -93,9 +106,8 @@ export const TukangQuoteForm: React.FC<TukangQuoteFormProps> = ({
   if (order.status === 'diterima') {
     return (
       <div className="space-y-2">
-        <p className="rounded-xl bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-900">
-          Tekan tombol ini hanya jika Anda sudah benar-benar sampai di lokasi
-          klien.
+        <p className="rounded-xl bg-brand-soft px-3 py-2 text-[11px] font-semibold text-ink">
+          Pastikan siap berangkat sebelum menekan tombol di bawah.
         </p>
         {errMsg && (
           <p className="rounded-lg bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-danger">
@@ -105,7 +117,36 @@ export const TukangQuoteForm: React.FC<TukangQuoteFormProps> = ({
         <button
           type="button"
           disabled={busy}
-          onClick={() => void handleMulaiSurvei()}
+          onClick={() => void handleStepStatus('menuju_lokasi')}
+          className="btn-primary w-full text-xs"
+        >
+          {busy ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <Navigation className="h-4 w-4" />
+          )}
+          <span>Berangkat ke Lokasi</span>
+        </button>
+      </div>
+    );
+  }
+
+  if (order.status === 'menuju_lokasi') {
+    return (
+      <div className="space-y-2">
+        <p className="rounded-xl bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-900">
+          Sedang menuju lokasi klien. Tekan tombol di bawah hanya jika Anda
+          sudah benar-benar sampai di lokasi.
+        </p>
+        {errMsg && (
+          <p className="rounded-lg bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-danger">
+            {errMsg}
+          </p>
+        )}
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void handleStepStatus('survei')}
           className="btn-primary w-full text-xs"
         >
           {busy ? (
